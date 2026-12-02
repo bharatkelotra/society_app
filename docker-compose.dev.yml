@@ -1,0 +1,19 @@
+# Local development database only. Not used on the server (see specs/07-server-deployment-notes.md).
+name: society_dev
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: society
+      POSTGRES_PASSWORD: society_dev_only
+      POSTGRES_DB: society
+    ports: ["127.0.0.1:5433:5432"]   # 5433 to avoid clashing with other local Postgres instances
+    volumes:
+      - society_dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U society -d society"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  society_dev_pgdata:

@@ -1,0 +1,443 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Phase 1 foundation. Members, collections, loans, etc. arrive in later phases (see specs/02-data-model.md).
+// Money: Decimal(14,2). Ledger and audit tables are append-only (enforced by triggers, see migration 0002).
+
+enum EntityStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum RoleCode {
+  ADMIN
+  MASTER_MEMBER
+  GENERAL_MEMBER
+}
+
+enum CollectionStatus {
+  PENDING
+  PAID
+}
+
+enum PaymentType {
+  COLLECTION
+  EMI
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING_APPROVAL
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  REVERSED
+}
+
+enum LedgerDirection {
+  IN
+  OUT
+}
+
+enum LedgerType {
+  OPENING_BALANCE
+  COLLECTION
+  PENALTY
+  EMI_RECEIPT
+  OTHER_INCOME
+  LOAN_DISBURSEMENT
+  EXPENSE
+  OTHER_PAYMENT
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum LedgerStatus {
+  POSTED
+  REVERSED
+}
+
+model Society {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String
+  timezone  String       @default("Asia/Kolkata")
+  currency  String       @default("INR")
+  status    EntityStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  settings              SocietySetting[]
+  users                 User[]
+  members               Member[]
+  memberRelationships   MemberRelationship[]
+  contributionRates     ContributionRate[]
+  collections           MonthlyCollection[]
+  payments              Payment[]
+  loans                 Loan[]
+  financialTransactions FinancialTransaction[]
+  auditLogs             AuditLog[]
+  idempotencyKeys       IdempotencyKey[]
+
+  @@map("societies")
+}
+
+/// Key/value settings; value is JSON so settings can be typed per key in code.
+model SocietySetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  societyId String   @map("society_id") @db.Uuid
+  key       String
+  value     Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  society Society @relation(fields: [societyId], references: [id])
+
+  @@unique([societyId, key])
+  @@map("society_settings")
+}
+
+model Role {
+  id    String   @id @default(uuid()) @db.Uuid
+  code  RoleCode @unique
+  label String
+
+  userRoles UserRole[]
+
+  @@map("roles")
+}
+
+model User {
+  id                 String       @id @default(uuid()) @db.Uuid
+  societyId          String       @map("society_id") @db.Uuid
+  mobileNumber       String       @map("mobile_number")
+  passwordHash       String       @map("password_hash")
+  /// One login per member (nullable: e.g. a pure admin account).
+  memberId           String?      @unique @map("member_id") @db.Uuid
+  status             EntityStatus @default(ACTIVE)
+  canRecordPayments  Boolean      @default(false) @map("can_record_payments")
+  mustChangePassword Boolean      @default(false) @map("must_change_password")
+  failedLoginCount   Int          @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?    @map("locked_until") @db.Timestamptz
+  lastLoginAt        DateTime?    @map("last_login_at") @db.Timestamptz
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  society       Society        @relation(fields: [societyId], references: [id])
+  member        Member?        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  roles         UserRole[]
+  refreshTokens RefreshToken[]
+
+  @@unique([societyId, mobileNumber])
+  @@index([societyId])
+  @@map("users")
+}
+
+model UserRole {
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// Tokens in one login chain share a family id; reuse of a revoked token revokes the whole family.
+  familyId   String    @map("family_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  deviceInfo String?   @map("device_info")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+/// Append-only ledger. UPDATE/DELETE blocked by DB trigger (only POSTED -> REVERSED status flip allowed).
+model FinancialTransaction {
+  id                      String          @id @default(uuid()) @db.Uuid
+  societyId               String          @map("society_id") @db.Uuid
+  transactionType         LedgerType      @map("transaction_type")
+  direction               LedgerDirection
+  amount                  Decimal         @db.Decimal(14, 2)
+  principalAmount         Decimal?        @map("principal_amount") @db.Decimal(14, 2)
+  interestAmount          Decimal?        @map("interest_amount") @db.Decimal(14, 2)
+  transactionDate         DateTime        @map("transaction_date") @db.Date
+  referenceType           String?         @map("reference_type")
+  referenceId             String?         @map("reference_id") @db.Uuid
+  description             String?
+  createdBy               String          @map("created_by") @db.Uuid
+  status                  LedgerStatus    @default(POSTED)
+  reversalOfTransactionId String?         @unique @map("reversal_of_transaction_id") @db.Uuid
+  createdAt               DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  society    Society               @relation(fields: [societyId], references: [id])
+  reversalOf FinancialTransaction? @relation("Reversal", fields: [reversalOfTransactionId], references: [id])
+  reversedBy FinancialTransaction? @relation("Reversal")
+
+  @@index([societyId, transactionDate])
+  @@index([referenceType, referenceId])
+  @@map("financial_transactions")
+}
+
+/// Append-only audit trail. UPDATE/DELETE blocked by DB trigger.
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  societyId   String   @map("society_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  recordType  String   @map("record_type")
+  recordId    String?  @map("record_id")
+  before      Json?
+  after       Json?
+  ip          String?
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  society Society @relation(fields: [societyId], references: [id])
+
+  @@index([societyId, createdAt])
+  @@index([recordType, recordId])
+  @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  societyId      String   @map("society_id") @db.Uuid
+  key            String
+  endpoint       String
+  requestHash    String   @map("request_hash")
+  /// null while the first request is still in flight
+  responseStatus Int?     @map("response_status")
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  society Society @relation(fields: [societyId], references: [id])
+
+  @@unique([societyId, key, endpoint])
+  @@map("idempotency_keys")
+}
+
+model Member {
+  id             String       @id @default(uuid()) @db.Uuid
+  societyId      String       @map("society_id") @db.Uuid
+  memberCode     String       @map("member_code")
+  name           String
+  mobileNumber   String       @map("mobile_number")
+  /// Current master (denormalized from the open member_relationships row; kept in sync in one transaction).
+  masterMemberId String?      @map("master_member_id") @db.Uuid
+  isMaster       Boolean      @default(false) @map("is_master")
+  joiningDate    DateTime     @map("joining_date") @db.Date
+  status         EntityStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  society       Society              @relation(fields: [societyId], references: [id])
+  master        Member?              @relation("MasterOf", fields: [masterMemberId], references: [id], onDelete: Restrict)
+  assigned      Member[]             @relation("MasterOf")
+  relationships MemberRelationship[] @relation("RelMember")
+  masterOf      MemberRelationship[] @relation("RelMaster")
+  user          User?
+  collections   MonthlyCollection[]
+  payments      Payment[]
+  loansTaken    Loan[]               @relation("LoanBeneficiary")
+  loansOverseen Loan[]               @relation("LoanMaster")
+
+  @@unique([societyId, memberCode])
+  @@unique([societyId, mobileNumber])
+  @@index([societyId, status])
+  @@index([masterMemberId])
+  @@map("members")
+}
+
+/// Effective-dated history of who was responsible for a member. At most one open row (effective_to IS NULL) per member.
+model MemberRelationship {
+  id             String    @id @default(uuid()) @db.Uuid
+  societyId      String    @map("society_id") @db.Uuid
+  memberId       String    @map("member_id") @db.Uuid
+  masterMemberId String    @map("master_member_id") @db.Uuid
+  effectiveFrom  DateTime  @map("effective_from") @db.Date
+  effectiveTo    DateTime? @map("effective_to") @db.Date
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  society Society @relation(fields: [societyId], references: [id])
+  member  Member  @relation("RelMember", fields: [memberId], references: [id])
+  master  Member  @relation("RelMaster", fields: [masterMemberId], references: [id])
+
+  @@index([memberId])
+  @@index([masterMemberId])
+  @@map("member_relationships")
+}
+
+/// Effective-dated monthly contribution amount: the latest row with effective_from <= the month applies.
+model ContributionRate {
+  id            String   @id @default(uuid()) @db.Uuid
+  societyId     String   @map("society_id") @db.Uuid
+  /// First day of the first month the amount applies to.
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  amount        Decimal  @db.Decimal(14, 2)
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  society Society @relation(fields: [societyId], references: [id])
+
+  @@unique([societyId, effectiveFrom])
+  @@map("contribution_rates")
+}
+
+/// One due row per member per month. paid_amount/status cache the confirmed payment (the ledger is the truth).
+model MonthlyCollection {
+  id              String           @id @default(uuid()) @db.Uuid
+  societyId       String           @map("society_id") @db.Uuid
+  memberId        String           @map("member_id") @db.Uuid
+  /// First day of the month.
+  collectionMonth DateTime         @map("collection_month") @db.Date
+  dueDate         DateTime         @map("due_date") @db.Date
+  expectedAmount  Decimal          @map("expected_amount") @db.Decimal(14, 2)
+  paidAmount      Decimal          @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  status          CollectionStatus @default(PENDING)
+  paidAt          DateTime?        @map("paid_at") @db.Timestamptz
+  /// Late-payment penalty collected together with the confirmed payment (cache; the ledger is the truth).
+  penaltyPaid     Decimal          @default(0) @map("penalty_paid") @db.Decimal(14, 2)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  society  Society   @relation(fields: [societyId], references: [id])
+  member   Member    @relation(fields: [memberId], references: [id])
+  payments Payment[]
+
+  @@unique([societyId, memberId, collectionMonth])
+  @@index([societyId, collectionMonth])
+  @@index([memberId])
+  @@map("monthly_collections")
+}
+
+/// A payment claim or record. Only CONFIRMED payments count (they post to the ledger). Full-month payments only (D-045).
+model Payment {
+  id                         String        @id @default(uuid()) @db.Uuid
+  societyId                  String        @map("society_id") @db.Uuid
+  memberId                   String        @map("member_id") @db.Uuid
+  paymentType                PaymentType   @default(COLLECTION) @map("payment_type")
+  collectionId               String?       @map("collection_id") @db.Uuid
+  amount                     Decimal       @db.Decimal(14, 2)
+  paymentDate                DateTime      @map("payment_date") @db.Date
+  paymentMode                PaymentMode   @map("payment_mode")
+  transactionReference       String?       @map("transaction_reference")
+  /// Storage key of the uploaded payment screenshot (see UploadsService).
+  proofKey                   String?       @map("proof_key")
+  status                     PaymentStatus
+  submittedBy                String        @map("submitted_by") @db.Uuid
+  /// true when an Admin recorded it on behalf of the member (confirmed immediately).
+  recordedByAdmin            Boolean       @default(false) @map("recorded_by_admin")
+  /// Payments submitted together in one request (a master paying for several members) share a batch id.
+  batchId                    String?       @map("batch_id") @db.Uuid
+  reviewedBy                 String?       @map("reviewed_by") @db.Uuid
+  reviewedAt                 DateTime?     @map("reviewed_at") @db.Timestamptz
+  rejectionReason            String?       @map("rejection_reason")
+  reversalReason             String?       @map("reversal_reason")
+  ledgerTransactionId        String?       @unique @map("ledger_transaction_id") @db.Uuid
+  /// Late-payment penalty (D-056): what the system calculated from the payment date, and what was finally charged.
+  penaltyComputed            Decimal       @default(0) @map("penalty_computed") @db.Decimal(14, 2)
+  penaltyAmount              Decimal       @default(0) @map("penalty_amount") @db.Decimal(14, 2)
+  penaltyReason              String?       @map("penalty_reason")
+  penaltyAdjustedBy          String?       @map("penalty_adjusted_by") @db.Uuid
+  penaltyLedgerTransactionId String?       @unique @map("penalty_ledger_transaction_id") @db.Uuid
+  createdAt                  DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  society    Society            @relation(fields: [societyId], references: [id])
+  member     Member             @relation(fields: [memberId], references: [id])
+  collection MonthlyCollection? @relation(fields: [collectionId], references: [id])
+
+  @@index([societyId, status])
+  @@index([memberId, paymentDate])
+  @@index([collectionId])
+  @@index([batchId])
+  @@map("payments")
+}
+
+enum LoanStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  DISBURSED
+  CLOSED
+  CANCELLED
+}
+
+/// A loan to a member. Interest is a monthly percent of the remaining principal and the EMI is the minimum principal
+/// repaid each month (D-059). Money columns are NUMERIC(14,2); the rate is NUMERIC(5,2) percent.
+model Loan {
+  id                     String     @id @default(uuid()) @db.Uuid
+  societyId              String     @map("society_id") @db.Uuid
+  loanNumber             String     @map("loan_number")
+  beneficiaryMemberId    String     @map("beneficiary_member_id") @db.Uuid
+  responsibleMasterId    String     @map("responsible_master_member_id") @db.Uuid
+  principalAmount        Decimal    @map("principal_amount") @db.Decimal(14, 2)
+  emiAmount              Decimal    @map("emi_amount") @db.Decimal(14, 2)
+  interestRateMonthly    Decimal    @map("interest_rate_monthly") @db.Decimal(5, 2)
+  totalInstallments      Int        @map("total_installments")
+  loanDate               DateTime   @map("loan_date") @db.Date
+  firstDueDate           DateTime?  @map("first_due_date") @db.Date
+  disbursementDate       DateTime?  @map("disbursement_date") @db.Date
+  status                 LoanStatus @default(REQUESTED)
+  notes                  String?
+  requestedBy            String     @map("requested_by") @db.Uuid
+  approvedBy             String?    @map("approved_by") @db.Uuid
+  approvedAt             DateTime?  @map("approved_at") @db.Timestamptz
+  disbursedBy            String?    @map("disbursed_by") @db.Uuid
+  disbursedAt            DateTime?  @map("disbursed_at") @db.Timestamptz
+  rejectionReason        String?    @map("rejection_reason")
+  cancellationReason     String?    @map("cancellation_reason")
+  disbursementLedgerTxId String?    @unique @map("disbursement_ledger_transaction_id") @db.Uuid
+  createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  society      Society           @relation(fields: [societyId], references: [id])
+  beneficiary  Member            @relation("LoanBeneficiary", fields: [beneficiaryMemberId], references: [id])
+  master       Member            @relation("LoanMaster", fields: [responsibleMasterId], references: [id])
+  restructures LoanRestructure[]
+
+  @@unique([societyId, loanNumber])
+  @@index([societyId, status])
+  @@index([beneficiaryMemberId])
+  @@index([responsibleMasterId])
+  @@map("loans")
+}
+
+/// Append-only history of terms changed after approval (D-060).
+model LoanRestructure {
+  id        String   @id @default(uuid()) @db.Uuid
+  societyId String   @map("society_id") @db.Uuid
+  loanId    String   @map("loan_id") @db.Uuid
+  reason    String
+  /// { field: { from, to } } for the terms that changed.
+  changes   Json
+  changedBy String   @map("changed_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  loan Loan @relation(fields: [loanId], references: [id])
+
+  @@index([loanId])
+  @@map("loan_restructures")
+}
