@@ -12,6 +12,6 @@ import { CollectionsService } from './collections.service';
   imports: [MembersModule],
   controllers: [CollectionsController, PaymentsController, UploadsController],
   providers: [CollectionsService, CollectionSettingsService, PaymentsService, UploadsService],
-  exports: [CollectionsService, CollectionSettingsService],
+  exports: [CollectionsService, CollectionSettingsService, UploadsService],
 })
 export class CollectionsModule {}

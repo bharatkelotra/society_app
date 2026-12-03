@@ -30,7 +30,7 @@ describe('Loans (e2e)', () => {
 
   const post = (who: string, path: string, body: Record<string, unknown> = {}, k = key()) =>
     api().post(`/api/v1/loans${path}`).set(as(who)).set('Idempotency-Key', k).send(body);
-  const create = (body: Record<string, unknown>, who = 'admin') => post(who, '', body);
+  const create = (body: Record<string, unknown>, who = 'admin') => post(who, '', { accountCount: 1, ...body });
 
   let master1: { id: string };
   let master2: { id: string };
@@ -106,10 +106,14 @@ describe('Loans (e2e)', () => {
     it('rejects a master who is not a master, the borrower as their own master, a borrower with no master, an inactive borrower', async () => {
       const res = await create({ beneficiaryMemberId: anil.id, responsibleMasterMemberId: bhavna.id, principalAmount: '1000', emiAmount: '100' }).expect(422);
       expect(res.body.error.code).toBe('not_a_master');
-      const self = await create({ beneficiaryMemberId: master1.id, responsibleMasterMemberId: master1.id, principalAmount: '1000', emiAmount: '100' }).expect(422);
-      expect(self.body.error.code).toBe('self_master');
-      // A master with no master of their own must be given one explicitly.
-      const none = await create({ beneficiaryMemberId: master1.id, principalAmount: '1000', emiAmount: '100' }).expect(422);
+      // A master may borrow and be responsible themselves (default), or the Admin picks another master.
+      const self = await create({ beneficiaryMemberId: master1.id, principalAmount: '1000', emiAmount: '100' }).expect(201);
+      expect(self.body.responsibleMaster.id).toBe(master1.id);
+      const selfExplicit = await create({ beneficiaryMemberId: master1.id, responsibleMasterMemberId: master1.id, principalAmount: '1000', emiAmount: '100' }).expect(201);
+      expect(selfExplicit.body.responsibleMaster.id).toBe(master1.id);
+      // A non-master with no master of their own must be given one explicitly.
+      const orphan = await newMember('Orphan');
+      const none = await create({ beneficiaryMemberId: orphan.id, principalAmount: '1000', emiAmount: '100' }).expect(422);
       expect(none.body.error.code).toBe('master_required');
       const ok = await create({ beneficiaryMemberId: master1.id, responsibleMasterMemberId: master2.id, principalAmount: '1000', emiAmount: '100' }).expect(201);
       expect(ok.body.responsibleMaster.id).toBe(master2.id);
@@ -122,7 +126,7 @@ describe('Loans (e2e)', () => {
 
     it('replays the same Idempotency-Key without creating a second loan', async () => {
       const k = key();
-      const body = { beneficiaryMemberId: bhavna.id, principalAmount: '2000', emiAmount: '200' };
+      const body = { accountCount: 1, beneficiaryMemberId: bhavna.id, principalAmount: '2000', emiAmount: '200' };
       const a = await post('admin', '', body, k).expect(201);
       const b = await post('admin', '', body, k).expect(201);
       expect(b.body.id).toBe(a.body.id);
@@ -354,7 +358,7 @@ describe('Loans (e2e)', () => {
 
   describe('settings and database rules', () => {
     it('the Admin sets the default interest rate for new loans; old loans keep theirs', async () => {
-      expect((await api().get('/api/v1/settings/loans').set(as('admin')).expect(200)).body).toEqual({ interestRateMonthly: '1.00', dueDay: 10 });
+      expect((await api().get('/api/v1/settings/loans').set(as('admin')).expect(200)).body).toEqual({ interestRateMonthly: '1.00', dueDay: 10, maxPerAccount: null, penaltyPerAccountPerDay: '10.00' });
       const old = (await create({ beneficiaryMemberId: anil.id, principalAmount: '1000', emiAmount: '100' }).expect(201)).body;
       await api().put('/api/v1/settings/loan-interest').set(as('admin')).send({ ratePercent: '2' }).expect(200);
       const fresh = (await create({ beneficiaryMemberId: anil.id, principalAmount: '1000', emiAmount: '100' }).expect(201)).body;
@@ -367,10 +371,9 @@ describe('Loans (e2e)', () => {
     it('the database refuses an impossible loan even if the app were bypassed', async () => {
       const loan = (await create({ beneficiaryMemberId: anil.id, principalAmount: '1000', emiAmount: '100' }).expect(201)).body;
       await post('admin', `/${loan.id}/approve`).expect(200);
-      // "Disbursed" without a ledger entry, EMI above principal, borrower as own master.
+      // "Disbursed" without a ledger entry, EMI above principal.
       await expect(ctx.prisma.$executeRaw`UPDATE loans SET status = 'DISBURSED' WHERE id = ${loan.id}::uuid`).rejects.toThrow(/loan_disbursed_has_ledger/);
       await expect(ctx.prisma.$executeRaw`UPDATE loans SET emi_amount = 5000 WHERE id = ${loan.id}::uuid`).rejects.toThrow(/loan_emi_range/);
-      await expect(ctx.prisma.$executeRaw`UPDATE loans SET responsible_master_member_id = beneficiary_member_id WHERE id = ${loan.id}::uuid`).rejects.toThrow(/loan_master_not_beneficiary/);
     });
 
     it('audits every step', async () => {
@@ -379,6 +382,52 @@ describe('Loans (e2e)', () => {
       await post('admin', `/${loan.id}/disburse`).expect(200);
       const actions = (await ctx.prisma.auditLog.findMany({ where: { recordId: loan.id }, orderBy: { createdAt: 'asc' } })).map((a) => a.action);
       expect(actions).toEqual(['loan.create', 'loan.approve', 'loan.disburse']);
+    });
+  });
+
+  describe('accounts and the limit per account (D-066)', () => {
+    const setLimit = (amountPerAccount: string | null, who = 'admin') =>
+      api().put('/api/v1/settings/loan-limit').set(as(who)).send({ amountPerAccount });
+
+    afterAll(async () => {
+      await setLimit(null).expect(200);
+    });
+
+    it('requires the number of accounts, as a whole number >= 1', async () => {
+      await post('admin', '', { beneficiaryMemberId: anil.id, principalAmount: '1000', emiAmount: '100' }).expect(400);
+      await create({ beneficiaryMemberId: anil.id, principalAmount: '1000', emiAmount: '100', accountCount: 0 }).expect(400);
+      await create({ beneficiaryMemberId: anil.id, principalAmount: '1000', emiAmount: '100', accountCount: 1.5 }).expect(400);
+      const ok = await create({ beneficiaryMemberId: anil.id, principalAmount: '1000', emiAmount: '100', accountCount: 5 }).expect(201);
+      expect(ok.body.accountCount).toBe(5);
+    });
+
+    it('limit is Admin only and defaults to none', async () => {
+      expect((await api().get('/api/v1/settings/loans').set(as('admin')).expect(200)).body.maxPerAccount).toBeNull();
+      await setLimit('50000', 'anil').expect(403);
+      const res = await setLimit('50000.00').expect(200);
+      expect(res.body.maxPerAccount).toBe('50000.00');
+      await setLimit('0').expect(400);
+    });
+
+    it('caps the loan at accounts x limit on create, edit and restructure while approved', async () => {
+      await setLimit('50000').expect(200);
+      const tooBig = await create({ beneficiaryMemberId: anil.id, principalAmount: '100000.01', emiAmount: '1000', accountCount: 2 }).expect(422);
+      expect(tooBig.body.error.code).toBe('loan_limit_exceeded');
+      const loan = (await create({ beneficiaryMemberId: anil.id, principalAmount: '100000', emiAmount: '10000', accountCount: 2 }).expect(201)).body;
+      await api().put(`/api/v1/loans/${loan.id}`).set(as('admin')).send({ accountCount: 1 }).expect(422);
+      await api().put(`/api/v1/loans/${loan.id}`).set(as('admin')).send({ accountCount: 3, principalAmount: '150000' }).expect(200);
+      await post('admin', `/${loan.id}/approve`).expect(200);
+      await post('admin', `/${loan.id}/restructure`, { principalAmount: '150001', reason: 'too much' }).expect(422);
+      const ok = await post('admin', `/${loan.id}/restructure`, { accountCount: 4, principalAmount: '180000', reason: 'more accounts joined' }).expect(200);
+      expect(ok.body).toMatchObject({ accountCount: 4, principalAmount: '180000.00' });
+      expect(ok.body.restructures[0].changes.accountCount).toEqual({ from: '3', to: '4' });
+    });
+
+    it('a changed limit does not touch existing loans, and removing it lifts the cap', async () => {
+      await setLimit('1000').expect(200);
+      await create({ beneficiaryMemberId: anil.id, principalAmount: '5000', emiAmount: '500' }).expect(422);
+      await setLimit(null).expect(200);
+      await create({ beneficiaryMemberId: anil.id, principalAmount: '5000000', emiAmount: '500000' }).expect(201);
     });
   });
 });

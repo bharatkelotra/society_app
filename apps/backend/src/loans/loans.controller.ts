@@ -8,14 +8,26 @@ import {
   createLoanSchema,
   CurrentUser,
   DisburseLoanInput,
+  ForecloseLoanInput,
+  forecloseLoanSchema,
+  foreclosureQuoteQuerySchema,
+  ForeclosureQuoteQuery,
   disburseLoanSchema,
+  LoanDueListQuery,
+  loanDueListQuerySchema,
   LoanListQuery,
   loanListQuerySchema,
+  ReverseDisbursementInput,
+  reverseDisbursementSchema,
+  SetLoanPenaltyInput,
+  setLoanPenaltySchema,
   RejectLoanInput,
   rejectLoanSchema,
   RestructureLoanInput,
   restructureLoanSchema,
   SetLoanInterestInput,
+  SetLoanLimitInput,
+  setLoanLimitSchema,
   setLoanInterestSchema,
   UpdateLoanInput,
   updateLoanSchema,
@@ -23,6 +35,8 @@ import {
 import { CurrentUserDecorator, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { Idempotent } from '../idempotency/idempotency.interceptor';
+import { LoanDuesService } from './loan-dues.service';
+import { LoanPaymentsService } from './loan-payments.service';
 import { LoanSettingsService } from './loan-settings.service';
 import { LoansService } from './loans.service';
 
@@ -36,6 +50,8 @@ export class LoansController {
   constructor(
     private readonly loans: LoansService,
     private readonly settings: LoanSettingsService,
+    private readonly dues: LoanDuesService,
+    private readonly payments: LoanPaymentsService,
   ) {}
 
   /** Loans in the caller's scope. Admin: all; Master: their members', their own and ones they are responsible for; member: own. */
@@ -49,6 +65,18 @@ export class LoansController {
   @Roles('ADMIN')
   cash(@CurrentUserDecorator() user: CurrentUser) {
     return this.loans.cashPosition(user.societyId);
+  }
+
+  /** Monthly dues of the loans the caller may see (Admin all; Master their loans and members' loans; member own). */
+  @Get('loan-dues')
+  listDues(@CurrentUserDecorator() user: CurrentUser, @Query(new ZodValidationPipe(loanDueListQuerySchema)) query: LoanDueListQuery) {
+    return this.dues.list(user, this.loans.scope(user), query);
+  }
+
+  @Get('loans/:id/dues')
+  async loanDues(@CurrentUserDecorator() user: CurrentUser, @id() loanId: string) {
+    await this.loans.get(user, loanId); // 404 when the loan is outside the caller's scope
+    return this.dues.forLoan(user.societyId, loanId);
   }
 
   @Get('loans/:id')
@@ -121,6 +149,43 @@ export class LoansController {
     return this.loans.disburse(user, loanId, body, client(req));
   }
 
+  @Post('loans/:id/reverse-disbursement')
+  @HttpCode(200)
+  @Idempotent()
+  @Roles('ADMIN')
+  reverseDisbursement(
+    @CurrentUserDecorator() user: CurrentUser,
+    @id() loanId: string,
+    @Body(new ZodValidationPipe(reverseDisbursementSchema)) body: ReverseDisbursementInput,
+    @Req() req: Request,
+  ) {
+    return this.loans.reverseDisbursement(user, loanId, body, client(req));
+  }
+
+  /** What it costs to close the loan early on a date: principal owed + interest + penalty (D-077). */
+  @Get('loans/:id/foreclosure-quote')
+  @Roles('ADMIN')
+  foreclosureQuote(
+    @CurrentUserDecorator() user: CurrentUser,
+    @id() loanId: string,
+    @Query(new ZodValidationPipe(foreclosureQuoteQuerySchema)) query: ForeclosureQuoteQuery,
+  ) {
+    return this.payments.foreclosureQuote(user, loanId, query.paymentDate);
+  }
+
+  @Post('loans/:id/foreclose')
+  @HttpCode(200)
+  @Idempotent()
+  @Roles('ADMIN')
+  foreclose(
+    @CurrentUserDecorator() user: CurrentUser,
+    @id() loanId: string,
+    @Body(new ZodValidationPipe(forecloseLoanSchema)) body: ForecloseLoanInput,
+    @Req() req: Request,
+  ) {
+    return this.payments.foreclose(user, loanId, body, client(req));
+  }
+
   @Post('loans/:id/restructure')
   @HttpCode(200)
   @Idempotent()
@@ -138,6 +203,26 @@ export class LoansController {
   @Roles('ADMIN')
   getSettings(@CurrentUserDecorator() user: CurrentUser) {
     return this.settings.get(user.societyId);
+  }
+
+  @Put('settings/loan-limit')
+  @Roles('ADMIN')
+  setLimit(
+    @CurrentUserDecorator() user: CurrentUser,
+    @Body(new ZodValidationPipe(setLoanLimitSchema)) body: SetLoanLimitInput,
+    @Req() req: Request,
+  ) {
+    return this.settings.setMaxPerAccount(user, body.amountPerAccount, client(req));
+  }
+
+  @Put('settings/loan-penalty')
+  @Roles('ADMIN')
+  setPenalty(
+    @CurrentUserDecorator() user: CurrentUser,
+    @Body(new ZodValidationPipe(setLoanPenaltySchema)) body: SetLoanPenaltyInput,
+    @Req() req: Request,
+  ) {
+    return this.settings.setPenalty(user, body.perAccountPerDay, client(req));
   }
 
   @Put('settings/loan-interest')

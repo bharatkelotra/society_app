@@ -4,3 +4,4 @@ export * from './members';
 export * from './collections';
 export * from './loans';
 export * from './opening-balance';
+export * from './loan-payments';

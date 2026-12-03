@@ -12,6 +12,9 @@ export const ratePercentSchema = z
   .refine((s) => Number(s) <= 100, 'The rate cannot be more than 100%');
 
 const positiveMoney = moneySchema.refine((s) => Number(s) > 0, 'Must be greater than zero');
+/** Whole number of accounts, at least 1. */
+export const accountCountSchema = z.number().int('Whole number of accounts').min(1, 'At least 1 account').max(1000);
+
 const reason = z.string().trim().min(3, 'Give a reason (at least 3 characters)').max(300);
 
 /** The Admin creates a loan request. The master defaults to the beneficiary's current master; the rate to the society setting. */
@@ -19,6 +22,8 @@ export const createLoanSchema = z.object({
   beneficiaryMemberId: z.string().uuid(),
   responsibleMasterMemberId: z.string().uuid().optional(),
   principalAmount: positiveMoney,
+  /** How many member accounts the loan is taken against (D-066). Limit and late penalty scale with it. */
+  accountCount: accountCountSchema,
   /** Minimum principal to repay every month (D-059). */
   emiAmount: positiveMoney,
   interestRateMonthly: ratePercentSchema.optional(),
@@ -39,6 +44,7 @@ export type UpdateLoanInput = z.infer<typeof updateLoanSchema>;
 export const restructureLoanSchema = z
   .object({
     emiAmount: positiveMoney.optional(),
+    accountCount: accountCountSchema.optional(),
     interestRateMonthly: ratePercentSchema.optional(),
     firstDueDate: dateOnlySchema.optional(),
     responsibleMasterMemberId: z.string().uuid().optional(),
@@ -66,6 +72,10 @@ export const loanListQuerySchema = paginationQuerySchema.extend({
 });
 export type LoanListQuery = z.infer<typeof loanListQuerySchema>;
 
+/** Largest loan per account; null removes the limit. Applies to loans created or changed after this (D-066). */
+export const setLoanLimitSchema = z.object({ amountPerAccount: positiveMoney.nullable() });
+export type SetLoanLimitInput = z.infer<typeof setLoanLimitSchema>;
+
 export const setLoanInterestSchema = z.object({ ratePercent: ratePercentSchema });
 export type SetLoanInterestInput = z.infer<typeof setLoanInterestSchema>;
 
@@ -90,6 +100,8 @@ export interface LoanDto {
   beneficiary: LoanMemberRef;
   responsibleMaster: LoanMemberRef;
   principalAmount: string;
+  /** Member accounts the loan is taken against. */
+  accountCount: number;
   /** Minimum principal to repay each month. */
   emiAmount: string;
   /** Percent per month of the remaining principal. */
@@ -110,6 +122,9 @@ export interface LoanDto {
   disbursedAt: string | null;
   rejectionReason: string | null;
   cancellationReason: string | null;
+  /** Set when the Admin closed the loan early (D-077). */
+  foreclosedAt: string | null;
+  foreclosureReason: string | null;
 }
 
 export interface LoanDetailDto extends LoanDto {

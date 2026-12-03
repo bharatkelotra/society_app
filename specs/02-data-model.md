@@ -43,8 +43,9 @@ Settings are held in `society_settings` (key/value or typed columns, effective-d
 ### loans
 `id, society_id, loan_number (unique per society), beneficiary_member_id, responsible_master_member_id, principal_amount, emi_amount, total_installments, interest_rate (nullable), loan_date, first_due_date, disbursement_date (nullable), status (REQUESTED|APPROVED|REJECTED|DISBURSED|CLOSED|CANCELLED), requested_by, approved_by, approved_at, disbursed_by, created_at, updated_at`
 - CHECK `principal_amount > 0`, `emi_amount > 0`.
+- `account_count INT NOT NULL DEFAULT 1 CHECK (>= 1)`: member accounts the loan is taken on (D-066); drives the loan limit and the Phase 5 late penalty (D-067).
 - Approval and disbursement are separate columns/events.
-- Beneficiary and responsible master are never merged into one field.
+- Beneficiary and responsible master are separate fields, but may point to the same member when a master borrows (D-068).
 - Built (Phase 4): `interest_rate_monthly NUMERIC(5,2)` (percent per month of the remaining principal, D-059; replaces the nullable `interest_rate`), `total_installments` = ceil(principal / emi) at the minimum EMI, `notes`, `rejection_reason`, `cancellation_reason`, `disbursed_at`, `disbursement_ledger_transaction_id` (unique). CHECKs: principal > 0; `0 < emi ≤ principal`; rate 0–100; installments > 0; master ≠ beneficiary; DISBURSED/CLOSED need date + ledger entry + disburser; approved states need approver; REJECTED/CANCELLED need a reason.
 
 ### loan_restructures (append-only)
@@ -108,3 +109,9 @@ Ledger entry is posted on approval.
 5. loans, loan_installments
 6. expenses, monthly_snapshots
 7. receipts, notifications, device_tokens
+
+### Phase 5 additions (D-069..D-075)
+- `loans.outstanding_principal NUMERIC(14,2)` (0 ≤ x ≤ principal; set at disbursement, reduced by confirmed payments), `loans.closed_at`.
+- **loan_dues** `id, society_id, loan_id, due_month (1st), due_date, opening_principal, interest_due, principal_due, account_count, status (PENDING|PAID|CANCELLED), principal_paid, interest_paid, penalty_paid, paid_at, cancelled_by_payment_id, created_at`; unique `(loan_id, due_month)`; CHECKs `ld_first_of_month`, `ld_amounts`, `ld_accounts`, `ld_paid_has_amounts`, `ld_pending_nothing_paid`. Replaces the planned `loan_installments`: dues are monthly, interest-bearing and recalculated, not a fixed schedule.
+- **loan_payments** (separate from contribution `payments`) `id, society_id, loan_id, due_id, member_id, responsible_master_member_id, principal_amount, interest_amount, payment_date, payment_mode, transaction_reference, proof_key, status, submitted_by, recorded_by_admin, batch_id, reviewed_by/at, rejection_reason, reversal_reason, ledger_transaction_id, penalty_computed, penalty_amount, penalty_reason, penalty_adjusted_by, penalty_ledger_transaction_id, created_at, updated_at`; partial unique index one PENDING_APPROVAL/CONFIRMED payment per due; CHECK confirmed ⇒ ledger entry.
+

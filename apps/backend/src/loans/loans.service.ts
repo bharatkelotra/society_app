@@ -14,12 +14,15 @@ import type {
   Paginated,
   RejectLoanInput,
   RestructureLoanInput,
+  ReverseDisbursementInput,
   UpdateLoanInput,
 } from '@society/shared';
 import { AuditService } from '../audit/audit.service';
 import { addMonths, dayOfMonth, toDate, toYmd, todayIst } from '../common/dates';
 import { AppError } from '../common/errors';
 import { LedgerService } from '../ledger/ledger.service';
+import { installmentsFor, monthlyInterest } from './loan-math';
+import { LoanDuesService } from './loan-dues.service';
 import { LoanSettingsService } from './loan-settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -35,29 +38,25 @@ type Client = { ip?: string | null };
 export const LOAN_TRANSITIONS: Record<LoanStatus, LoanStatus[]> = {
   REQUESTED: ['APPROVED', 'REJECTED', 'CANCELLED'],
   APPROVED: ['DISBURSED', 'CANCELLED'],
-  DISBURSED: ['CLOSED'],
+  DISBURSED: ['CLOSED', 'APPROVED'], // APPROVED = the disbursement was reversed (only while nothing was repaid)
   REJECTED: [],
   CANCELLED: [],
-  CLOSED: [],
+  CLOSED: ['DISBURSED'], // only by reversing the payment that closed the loan
 };
 
 const notFound = () => new AppError('not_found', 'Loan not found', HttpStatus.NOT_FOUND);
 
-/** Months needed when only the minimum EMI is paid: ceil(principal / EMI). */
-export const installmentsFor = (principal: Prisma.Decimal, emi: Prisma.Decimal): number => principal.div(emi).ceil().toNumber();
-
-/** Interest for one month = outstanding principal × monthly rate %, rounded half-up to paise (D-059). */
-export const monthlyInterest = (outstanding: Prisma.Decimal, ratePercent: Prisma.Decimal): Prisma.Decimal =>
-  outstanding.mul(ratePercent).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+export { installmentsFor, monthlyInterest };
 
 function toDto(l: LoanRow): LoanDto {
-  const outstanding = l.status === 'DISBURSED' ? l.principalAmount : new Prisma.Decimal(0);
+  const outstanding = l.status === 'DISBURSED' ? l.outstandingPrincipal : new Prisma.Decimal(0);
   return {
     id: l.id,
     loanNumber: l.loanNumber,
     beneficiary: l.beneficiary,
     responsibleMaster: l.master,
     principalAmount: l.principalAmount.toFixed(2),
+    accountCount: l.accountCount,
     emiAmount: l.emiAmount.toFixed(2),
     interestRateMonthly: l.interestRateMonthly.toFixed(2),
     expectedInstallments: l.totalInstallments,
@@ -73,6 +72,8 @@ function toDto(l: LoanRow): LoanDto {
     disbursedAt: l.disbursedAt ? l.disbursedAt.toISOString() : null,
     rejectionReason: l.rejectionReason,
     cancellationReason: l.cancellationReason,
+    foreclosedAt: l.foreclosedAt ? l.foreclosedAt.toISOString() : null,
+    foreclosureReason: l.foreclosureReason,
   };
 }
 
@@ -88,6 +89,7 @@ export class LoansService {
     private readonly ledger: LedgerService,
     private readonly audit: AuditService,
     private readonly settings: LoanSettingsService,
+    private readonly dues: LoanDuesService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -101,6 +103,11 @@ export class LoansService {
       ors.push({ responsibleMasterId: user.memberId }, { beneficiary: { masterMemberId: user.memberId } });
     }
     return { ...base, OR: ors };
+  }
+
+  /** The loans a user may see; reused by loan payments and dues. */
+  scope(user: CurrentUser): Prisma.LoanWhereInput {
+    return this.scopeWhere(user);
   }
 
   async list(user: CurrentUser, query: LoanListQuery): Promise<Paginated<LoanDto>> {
@@ -140,19 +147,34 @@ export class LoansService {
 
   // ---------------------------------------------------------------- create / edit
 
-  /** The beneficiary must be ACTIVE; the responsible master an ACTIVE master other than the beneficiary. */
+  /** The beneficiary must be ACTIVE; the responsible person an ACTIVE master (possibly the beneficiary themselves). */
   private async resolveParties(tx: Prisma.TransactionClient, societyId: string, beneficiaryId: string, masterId?: string) {
     const beneficiary = await tx.member.findFirst({ where: { id: beneficiaryId, societyId } });
     if (!beneficiary) throw new AppError('member_not_found', 'Member not found', HttpStatus.NOT_FOUND);
     if (beneficiary.status !== 'ACTIVE') throw new AppError('member_inactive', 'This member is inactive');
-    const wanted = masterId ?? beneficiary.masterMemberId;
+    // D-063 (revised): a master may borrow and be responsible for their own loan; the Admin can pick another master instead.
+    const wanted = masterId ?? beneficiary.masterMemberId ?? (beneficiary.isMaster ? beneficiary.id : null);
     if (!wanted) throw new AppError('master_required', 'This member has no master. Choose the responsible master for the loan.');
-    if (wanted === beneficiaryId) throw new AppError('self_master', 'The responsible master cannot be the borrower');
     const master = await tx.member.findFirst({ where: { id: wanted, societyId } });
     if (!master) throw new AppError('master_not_found', 'Master member not found', HttpStatus.NOT_FOUND);
     if (master.status !== 'ACTIVE') throw new AppError('master_inactive', 'The master member is inactive');
     if (!master.isMaster) throw new AppError('not_a_master', 'The responsible person must be a master member');
     return { beneficiary, master };
+  }
+
+  /** D-066: a loan can be at most (accounts) x (society limit per account). No limit set = not checked. */
+  private async assertWithinLimit(societyId: string, principal: Prisma.Decimal, accountCount: number, db: Prisma.TransactionClient) {
+    const perAccount = await this.settings.maxPerAccount(societyId, db);
+    if (!perAccount) return;
+    const max = perAccount.mul(accountCount);
+    if (principal.gt(max)) {
+      throw new AppError(
+        'loan_limit_exceeded',
+        `The loan amount cannot be more than ₹${max.toFixed(2)} (${accountCount} account${accountCount === 1 ? '' : 's'} × ₹${perAccount.toFixed(2)})`,
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        [{ field: 'principalAmount', issue: `Maximum ₹${max.toFixed(2)}` }],
+      );
+    }
   }
 
   private assertTerms(principal: Prisma.Decimal, emi: Prisma.Decimal, firstDueDate: string | undefined | null, notBefore?: string) {
@@ -183,6 +205,7 @@ export class LoansService {
 
     return this.prisma.$transaction(async (tx) => {
       const { beneficiary, master } = await this.resolveParties(tx, actor.societyId, input.beneficiaryMemberId, input.responsibleMasterMemberId);
+      await this.assertWithinLimit(actor.societyId, principal, input.accountCount, tx);
       const created = await tx.loan.create({
         data: {
           societyId: actor.societyId,
@@ -190,6 +213,7 @@ export class LoansService {
           beneficiaryMemberId: beneficiary.id,
           responsibleMasterId: master.id,
           principalAmount: principal,
+          accountCount: input.accountCount,
           emiAmount: emi,
           interestRateMonthly: new Prisma.Decimal(rate),
           totalInstallments: installmentsFor(principal, emi),
@@ -232,6 +256,8 @@ export class LoansService {
       const emi = input.emiAmount ? new Prisma.Decimal(input.emiAmount) : loan.emiAmount;
       const firstDue = input.firstDueDate ?? (loan.firstDueDate ? toYmd(loan.firstDueDate) : null);
       this.assertTerms(principal, emi, firstDue, toYmd(loan.loanDate));
+      const accountCount = input.accountCount ?? loan.accountCount;
+      await this.assertWithinLimit(actor.societyId, principal, accountCount, tx);
       const masterId = input.responsibleMasterMemberId ?? loan.responsibleMasterId;
       await this.resolveParties(tx, actor.societyId, loan.beneficiaryMemberId, masterId);
 
@@ -239,6 +265,7 @@ export class LoansService {
         where: { id },
         data: {
           principalAmount: principal,
+          accountCount,
           emiAmount: emi,
           interestRateMonthly: input.interestRateMonthly ? new Prisma.Decimal(input.interestRateMonthly) : undefined,
           totalInstallments: installmentsFor(principal, emi),
@@ -337,11 +364,43 @@ export class LoansService {
           disbursedAt: new Date(),
           firstDueDate: toDate(firstDue),
           disbursementLedgerTxId: entry.id,
+          outstandingPrincipal: loan.principalAmount,
         },
         include: loanInclude,
       });
       await this.audit.record(
         { societyId: actor.societyId, actorUserId: actor.id, action: 'loan.disburse', recordType: 'loan', recordId: id, before: toDto(loan), after: toDto(updated), ip: client.ip },
+        tx,
+      );
+      return toDto(updated);
+    });
+  }
+
+  /**
+   * Undo a disbursement made by mistake (spec 03 §6): only while nothing was repaid or is waiting for approval. The
+   * LOAN_DISBURSEMENT entry is reversed (cash returns), the loan goes back to APPROVED and its unpaid dues are set aside.
+   */
+  async reverseDisbursement(actor: CurrentUser, id: string, input: ReverseDisbursementInput, client: Client): Promise<LoanDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const loan = await this.lock(tx, actor, id);
+      if (loan.status !== 'DISBURSED') {
+        throw new AppError('not_disbursed', 'Only a loan that has been paid out can have its disbursement reversed', HttpStatus.CONFLICT);
+      }
+      this.assertMove(loan.status, 'APPROVED');
+      const repaid = await tx.loanPayment.count({ where: { loanId: id, status: { in: ['PENDING_APPROVAL', 'CONFIRMED'] } } });
+      if (repaid > 0) {
+        throw new AppError('repayment_exists', 'A payment was made or is waiting for approval on this loan, so the disbursement cannot be reversed', HttpStatus.UNPROCESSABLE_ENTITY);
+      }
+      if (!loan.disbursementLedgerTxId) throw new AppError('invalid_state', 'The loan has no disbursement entry', HttpStatus.CONFLICT);
+      await this.ledger.reverse({ societyId: actor.societyId, transactionId: loan.disbursementLedgerTxId, reason: input.reason, createdBy: actor.id, date: todayIst() }, tx);
+      await this.dues.clear(tx, id);
+      const updated = await tx.loan.update({
+        where: { id },
+        data: { status: 'APPROVED', disbursementDate: null, disbursedBy: null, disbursedAt: null, disbursementLedgerTxId: null, outstandingPrincipal: 0 },
+        include: loanInclude,
+      });
+      await this.audit.record(
+        { societyId: actor.societyId, actorUserId: actor.id, action: 'loan.reverse_disbursement', recordType: 'loan', recordId: id, before: toDto(loan), after: { ...toDto(updated), reason: input.reason }, ip: client.ip },
         tx,
       );
       return toDto(updated);
@@ -361,16 +420,27 @@ export class LoansService {
       const principal = input.principalAmount ? new Prisma.Decimal(input.principalAmount) : loan.principalAmount;
       const emi = input.emiAmount ? new Prisma.Decimal(input.emiAmount) : loan.emiAmount;
       const rate = input.interestRateMonthly ? new Prisma.Decimal(input.interestRateMonthly) : loan.interestRateMonthly;
+      const accountCount = input.accountCount ?? loan.accountCount;
+      // Before the money leaves, the limit applies to the new terms; afterwards the amount is fixed and only the account count (penalty base) may change.
+      if (loan.status === 'APPROVED') await this.assertWithinLimit(actor.societyId, principal, accountCount, tx);
       const firstDue = input.firstDueDate ?? (loan.firstDueDate ? toYmd(loan.firstDueDate) : null);
       this.assertTerms(principal, emi, firstDue, loan.disbursementDate ? toYmd(loan.disbursementDate) : toYmd(loan.loanDate));
       const masterId = input.responsibleMasterMemberId ?? loan.responsibleMasterId;
       if (masterId !== loan.responsibleMasterId) await this.resolveParties(tx, actor.societyId, loan.beneficiaryMemberId, masterId);
+
+      const oldFirstDue = loan.firstDueDate ? toYmd(loan.firstDueDate) : null;
+      if (loan.status === 'DISBURSED' && firstDue !== oldFirstDue) {
+        // Moving the first due date after payments is allowed (the reason is recorded, D-078); paid months stay as they are.
+        const waiting = await tx.loanPayment.count({ where: { loanId: id, status: 'PENDING_APPROVAL' } });
+        if (waiting > 0) throw new AppError('claim_pending', 'Approve or reject the payment that is waiting before moving the first due date', HttpStatus.CONFLICT);
+      }
 
       const changes: LoanRestructureDto['changes'] = {};
       const note = (k: string, from: string | null, to: string | null) => {
         if (from !== to) changes[k] = { from, to };
       };
       note('principalAmount', loan.principalAmount.toFixed(2), principal.toFixed(2));
+      note('accountCount', String(loan.accountCount), String(accountCount));
       note('emiAmount', loan.emiAmount.toFixed(2), emi.toFixed(2));
       note('interestRateMonthly', loan.interestRateMonthly.toFixed(2), rate.toFixed(2));
       note('firstDueDate', loan.firstDueDate ? toYmd(loan.firstDueDate) : null, firstDue);
@@ -381,6 +451,7 @@ export class LoansService {
         where: { id },
         data: {
           principalAmount: principal,
+          accountCount,
           emiAmount: emi,
           interestRateMonthly: rate,
           firstDueDate: firstDue ? toDate(firstDue) : null,
@@ -389,6 +460,11 @@ export class LoansService {
         },
         include: loanInclude,
       });
+      if (loan.status === 'DISBURSED') {
+        // Unpaid dues follow the new terms (D-060); a moved first due date regenerates them from scratch.
+        if (firstDue !== oldFirstDue) await this.dues.clear(tx, id);
+        else await this.dues.recalcPending(tx, id);
+      }
       await tx.loanRestructure.create({
         data: { societyId: actor.societyId, loanId: id, reason: input.reason, changes: changes as Prisma.InputJsonValue, changedBy: actor.id },
       });

@@ -64,24 +64,32 @@ Legend for roles: **A** Admin, **M** Master (own scope), **G** General (own scop
 |--------|------|---------|-------|
 | GET | /loans | List in the caller's scope (`status`, `memberId`, `page`, `pageSize`) | A; M (their members', own, responsible for); G (own) |
 | GET | /loans/cash-position | `{availableCash}` = ledger balance (D-062) | A |
-| POST | /loans | `{beneficiaryMemberId, responsibleMasterMemberId?, principalAmount, emiAmount, interestRateMonthly?, firstDueDate?, notes?}`; `Idempotency-Key` required | A |
+| POST | /loans | `{beneficiaryMemberId, responsibleMasterMemberId?, accountCount, principalAmount, emiAmount, interestRateMonthly?, firstDueDate?, notes?}`; `Idempotency-Key` required | A |
 | GET | /loans/:id | Detail incl. outstanding | A; M; G (own) |
 | PUT | /loans/:id | Edit while REQUESTED | A |
 | POST | /loans/:id/approve · /reject | | A |
 | POST | /loans/:id/disburse | `{disbursementDate?}`; 422 `insufficient_cash`; 409 if not APPROVED / already paid out; `Idempotency-Key` required | A |
-| POST | /loans/:id/restructure | `{emiAmount?, interestRateMonthly?, firstDueDate?, responsibleMasterMemberId?, principalAmount? (APPROVED only), reason}`; history returned in the loan detail (D-060) | A |
+| POST | /loans/:id/restructure | `{emiAmount?, accountCount?, interestRateMonthly?, firstDueDate?, responsibleMasterMemberId?, principalAmount? (APPROVED only), reason}`; history returned in the loan detail (D-060) | A |
 | GET | /settings/loans | `{interestRateMonthly, dueDay}` | A |
+| PUT | /settings/loan-limit | `{amountPerAccount}` largest loan per account, null = none (D-066); `GET /settings/loans` also returns `maxPerAccount` | A |
 | PUT | /settings/loan-interest | `{ratePercent}` default rate for new loans | A |
 | POST | /loans/:id/cancel · /reject | `{reason}` required; cancel before disbursal only | A |
-| GET | /loans/:id/installments | EMI schedule | A; M; G (own) |
+| GET | /loans/:id/foreclosure-quote?paymentDate= | Principal + interest + penalty to close the loan early, by month (**built**, D-080) | A |
+| POST | /loans/:id/foreclose | Receive the settlement and close the loan: `paymentMode`, `paymentDate`, `transactionReference?`, `description` (**built**, D-080) | A |
+| GET | /loans/:id/dues | Monthly dues (lazily created), with penalty so far and the open claim (**built**, D-069) | A; M; G (own) |
+| GET | /loan-dues | Dues in the caller's scope; `status`, `loanId`, `overdue=true` (**built**) | A; M; G (own) |
+| POST | /loans/:id/reverse-disbursement | `{reason}`; only while no payment exists; 422 `repayment_exists` (D-074) | A |
+| PUT | /settings/loan-penalty | `{perAccountPerDay}` (D-072); `GET /settings/loans` returns `penaltyPerAccountPerDay` | A |
 
-### Payments
+### Loan payments (built in Phase 5, D-070..D-073)
 | Method | Path | Purpose | Roles |
 |--------|------|---------|-------|
-| POST | /payments | EMI payment `{loanId, amount, paymentDate, mode, reference}`; server allocates | A; M* |
-| GET | /payments | List/filter | A; M; G (own) |
-| GET | /payments/:id | Detail | A; M; G (own) |
-| POST | /payments/:id/reverse | `{reason}` | A |
+| POST | /loan-payments/quote | `{dueId, paymentDate, principalAmount?}` → interest, principal, penalty, total, `closesLoan` | A; M; G (own) |
+| POST | /loan-payments | `{dueId, principalAmount?, paymentMode, paymentDate, transactionReference?, proofKey?, penaltyAmount?, penaltyReason?}`; Admin = confirmed at once; `Idempotency-Key` | A; M; G (own) |
+| POST | /loan-payments/batch | `{dueIds[], paymentMode, paymentDate, ...}` one due per loan, minimum principal, all-or-nothing | A; M |
+| POST | /loan-payments/batch/:batchId/approve | Approve a batch | A |
+| GET | /loan-payments · /:id · /:id/proof | List (`status`, `loanId`, `batchId`), details, screenshot | A; M; G (scope) |
+| POST | /loan-payments/:id/approve · /reject · /reverse · /cancel | Approve (optional penalty change + reason), reject/reverse `{reason}`, submitter cancels | A (cancel: submitter) |
 
 ### Ledger, expenses, other
 | Method | Path | Purpose | Roles |

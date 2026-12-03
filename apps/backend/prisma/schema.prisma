@@ -26,6 +26,13 @@ enum CollectionStatus {
   PAID
 }
 
+enum LoanDueStatus {
+  PENDING
+  PAID
+  /// The loan closed early (principal repaid) before this month's due was paid.
+  CANCELLED
+}
+
 enum PaymentType {
   COLLECTION
   EMI
@@ -397,6 +404,13 @@ model Loan {
   emiAmount              Decimal    @map("emi_amount") @db.Decimal(14, 2)
   interestRateMonthly    Decimal    @map("interest_rate_monthly") @db.Decimal(5, 2)
   totalInstallments      Int        @map("total_installments")
+  accountCount           Int        @default(1) @map("account_count")
+  /// Principal still owed: set to the principal at disbursement, reduced by confirmed EMI payments (Phase 5).
+  outstandingPrincipal   Decimal    @default(0) @map("outstanding_principal") @db.Decimal(14, 2)
+  closedAt               DateTime?  @map("closed_at") @db.Timestamptz
+  foreclosedAt           DateTime?  @map("foreclosed_at") @db.Timestamptz
+  foreclosedBy           String?    @map("foreclosed_by") @db.Uuid
+  foreclosureReason      String?    @map("foreclosure_reason")
   loanDate               DateTime   @map("loan_date") @db.Date
   firstDueDate           DateTime?  @map("first_due_date") @db.Date
   disbursementDate       DateTime?  @map("disbursement_date") @db.Date
@@ -417,6 +431,8 @@ model Loan {
   beneficiary  Member            @relation("LoanBeneficiary", fields: [beneficiaryMemberId], references: [id])
   master       Member            @relation("LoanMaster", fields: [responsibleMasterId], references: [id])
   restructures LoanRestructure[]
+  dues         LoanDue[]
+  payments     LoanPayment[]
 
   @@unique([societyId, loanNumber])
   @@index([societyId, status])
@@ -441,3 +457,78 @@ model LoanRestructure {
   @@index([loanId])
   @@map("loan_restructures")
 }
+
+/// One monthly due of a disbursed loan: that month's interest plus the minimum principal (D-059). Created lazily, one per month.
+model LoanDue {
+  id                 String          @id @default(uuid()) @db.Uuid
+  societyId          String          @map("society_id") @db.Uuid
+  loanId             String          @map("loan_id") @db.Uuid
+  /// First day of the month.
+  dueMonth           DateTime        @map("due_month") @db.Date
+  /// Last date to pay without penalty.
+  dueDate            DateTime        @map("due_date") @db.Date
+  openingPrincipal   Decimal         @map("opening_principal") @db.Decimal(14, 2)
+  interestDue        Decimal         @map("interest_due") @db.Decimal(14, 2)
+  /// Minimum principal for the month (the EMI, or what is left if less).
+  principalDue       Decimal         @map("principal_due") @db.Decimal(14, 2)
+  /// Accounts the loan is taken on; the late penalty is per account per day (D-067).
+  accountCount       Int             @map("account_count")
+  status             LoanDueStatus   @default(PENDING)
+  principalPaid      Decimal         @default(0) @map("principal_paid") @db.Decimal(14, 2)
+  interestPaid       Decimal         @default(0) @map("interest_paid") @db.Decimal(14, 2)
+  penaltyPaid        Decimal         @default(0) @map("penalty_paid") @db.Decimal(14, 2)
+  paidAt             DateTime?       @map("paid_at") @db.Timestamptz
+  /// Set when the loan closed early; lets a reversal bring the due back.
+  cancelledByPayment String?         @map("cancelled_by_payment_id") @db.Uuid
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  loan     Loan          @relation(fields: [loanId], references: [id])
+  payments LoanPayment[]
+
+  @@unique([loanId, dueMonth])
+  @@index([societyId, status, dueDate])
+  @@map("loan_dues")
+}
+
+/// A claim or record of a loan monthly payment. Only CONFIRMED payments reach the ledger. Money amounts are fixed by the server.
+model LoanPayment {
+  id                         String        @id @default(uuid()) @db.Uuid
+  societyId                  String        @map("society_id") @db.Uuid
+  loanId                     String        @map("loan_id") @db.Uuid
+  dueId                      String        @map("due_id") @db.Uuid
+  memberId                   String        @map("member_id") @db.Uuid
+  responsibleMasterId        String        @map("responsible_master_member_id") @db.Uuid
+  principalAmount            Decimal       @map("principal_amount") @db.Decimal(14, 2)
+  interestAmount             Decimal       @map("interest_amount") @db.Decimal(14, 2)
+  paymentDate                DateTime      @map("payment_date") @db.Date
+  paymentMode                PaymentMode   @map("payment_mode")
+  transactionReference       String?       @map("transaction_reference")
+  proofKey                   String?       @map("proof_key")
+  status                     PaymentStatus
+  submittedBy                String        @map("submitted_by") @db.Uuid
+  recordedByAdmin            Boolean       @default(false) @map("recorded_by_admin")
+  batchId                    String?       @map("batch_id") @db.Uuid
+  reviewedBy                 String?       @map("reviewed_by") @db.Uuid
+  reviewedAt                 DateTime?     @map("reviewed_at") @db.Timestamptz
+  rejectionReason            String?       @map("rejection_reason")
+  reversalReason             String?       @map("reversal_reason")
+  ledgerTransactionId        String?       @unique @map("ledger_transaction_id") @db.Uuid
+  penaltyComputed            Decimal       @default(0) @map("penalty_computed") @db.Decimal(14, 2)
+  penaltyAmount              Decimal       @default(0) @map("penalty_amount") @db.Decimal(14, 2)
+  penaltyReason              String?       @map("penalty_reason")
+  penaltyAdjustedBy          String?       @map("penalty_adjusted_by") @db.Uuid
+  penaltyLedgerTransactionId String?       @unique @map("penalty_ledger_transaction_id") @db.Uuid
+  foreclosure                Boolean       @default(false)
+  createdAt                  DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  loan Loan    @relation(fields: [loanId], references: [id])
+  due  LoanDue @relation(fields: [dueId], references: [id])
+
+  @@index([societyId, status])
+  @@index([loanId, paymentDate])
+  @@index([dueId])
+  @@index([batchId])
+  @@map("loan_payments")
+}
+

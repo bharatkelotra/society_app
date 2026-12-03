@@ -1,4 +1,6 @@
-# Phase 5 – EMI Schedule and Payment Management
+# Phase 5 – Loan Dues and Payments
+
+> **Status: complete (2026-12-03).** Built for the confirmed loan model (D-059, D-067, D-069..D-075), not the fixed-schedule model described below, which is kept only as the original plan. See the Phase 5 entry in `development-log.md`.
 
 **Goal:** Generate and store installment schedules, accept EMI payments (full/partial/advance/late), update balances, and support reversals.
 
@@ -41,3 +43,7 @@
 
 ## Tests
 Schedule property tests (random principal/emi/n); allocation table; concurrency on same installment; reversal round-trip equals pre-payment state; overdue job.
+
+## Inputs received (2026-12-02)
+- **Loan late penalty (D-067):** ₹10 per account per day (loan `account_count` × ₹10) from the 11th until the month's due is paid; no cap; Admin can adjust at approval with a reason; the ₹10 is a setting. Gate for this item is cleared.
+- **Existing loans at go-live (D-065)** are still to be entered here, with the opening balance (D-064, built) already covering their cash.
