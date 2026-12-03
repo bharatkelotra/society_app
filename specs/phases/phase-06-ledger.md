@@ -1,5 +1,7 @@
 # Phase 6 – Financial Ledger, Reconciliation and Balance Calculations (Critical)
 
+> **Status: complete (2026-12-03).** Built per D-082..D-085: expenses post at once, admin-managed categories, manual ledger entries, balance, 9-check reconciliation (on demand), manual immutable snapshots, mobile screens (More > Society balance). No scheduled jobs. The text below is the original plan.
+
 **Goal:** Authoritative society balances derived from the ledger, with expenses/other transactions, reconciliation, and monthly snapshots that drive loan-availability decisions.
 
 Ledger primitives and posting from collections/loans/payments already exist (Phases 1–5); this phase completes and proves the financial core.

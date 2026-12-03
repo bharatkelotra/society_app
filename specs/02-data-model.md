@@ -71,13 +71,15 @@ Settings are held in `society_settings` (key/value or typed columns, effective-d
 - **Enforcement:** DB trigger rejects `UPDATE` (except permitted status flip POSTED→REVERSED) and all `DELETE`; app DB role has no `DELETE`/`UPDATE` privilege on this table beyond that.
 - UNIQUE `reversal_of_transaction_id` (a transaction can be reversed once).
 
-### expenses
-`id, society_id, category, amount, expense_date, payee, description, status (PENDING|APPROVED|REJECTED), created_by, approved_by, ledger_transaction_id`
-Ledger entry is posted on approval.
+### expense_categories (D-084)
+`id, society_id, name, active, created_at`. UNIQUE `(society_id, lower(name))`; never deleted.
 
-### monthly_snapshots
-`id, society_id, snapshot_date (1st), opening_cash, collection_received, emi_received, other_income, loan_disbursed, expenses, reserved_amount, pending_obligations, available_cash, max_loan_available, created_at, generated_by (nullable = system)`
-- UNIQUE `(society_id, snapshot_date)`. Immutable once written; corrections create a new versioned row `[ASSUMPTION: version int]`.
+### expenses (D-083)
+`id, society_id, category_id, amount, expense_date, payee, description, proof_key, status (POSTED|REVERSED), ledger_transaction_id (unique), created_by, reversal_reason, reversed_by, created_at`. Posts `EXPENSE` OUT at creation (no approval step); reversal posts a ledger reversal.
+
+### monthly_snapshots (D-082)
+`id, society_id, snapshot_month (1st), version, period_start, period_end, opening_cash, collections_received, penalties_received, emi_principal_received, emi_interest_received, other_income, loans_disbursed, expenses_paid, other_payments, opening_balance_entries, adjustments_net, reversals_net, closing_cash, outstanding_principal, generated_by, created_at`.
+- UNIQUE `(society_id, snapshot_month, version)`; UPDATE/DELETE/TRUNCATE blocked by trigger; CHECK `closing_cash = opening + movements`. Re-running a month adds a new version.
 
 ### receipts
 `id, society_id, receipt_number (unique per society, sequential), payment_id, financial_transaction_id, file_key (S3), generated_at`

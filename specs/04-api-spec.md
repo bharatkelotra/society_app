@@ -91,20 +91,21 @@ Legend for roles: **A** Admin, **M** Master (own scope), **G** General (own scop
 | GET | /loan-payments · /:id · /:id/proof | List (`status`, `loanId`, `batchId`), details, screenshot | A; M; G (scope) |
 | POST | /loan-payments/:id/approve · /reject · /reverse · /cancel | Approve (optional penalty change + reason), reject/reverse `{reason}`, submitter cancels | A (cancel: submitter) |
 
-### Ledger, expenses, other
-| Method | Path | Purpose | Roles |
-|--------|------|---------|-------|
-| GET | /ledger | Transactions (filter by type/date) | A |
-| POST | /expenses | Create expense | A |
-| POST | /expenses/:id/approve | Posts ledger entry | A |
-| GET | /society/opening-balance | `{amount, asOfDate, cashBalance, history[]}` (D-064) | A |
-| PUT | /society/opening-balance | `{amount, asOfDate?, reason?}` set or correct the starting cash; reverses the old entry, reason required when replacing, 422 `insufficient_cash` if cash would go negative (**built**) | A |
-| POST | /ledger/other-income · /other-payment | Record | A |
-| POST | /ledger/adjustments | Authorized adjustment w/ reason | A |
-| GET | /society/balance | Cash, receivables, reserved, available | A |
-| GET | /society/reconciliation | Reconciliation result | A |
-| POST | /snapshots/generate | Manual snapshot `{date}` | A |
-| GET | /snapshots, /snapshots/:id | Stored snapshots | A |
+### Ledger, expenses, other (Phase 6, built; all Admin only)
+| Method | Path | Notes |
+|---|---|---|
+| GET | /society/balance | Cash, available for loans (= cash, D-062), loan principal outstanding (receivable), live totals by kind |
+| GET | /society/reconciliation | 9 checks `{code,label,expected,actual,difference,ok}` + `ok`; on demand (D-082) |
+| GET | /ledger | History: filter `type, direction, status, from, to`, paged |
+| POST | /ledger/other-income · /ledger/other-payment | `{amount,date,description}`; OUT needs cash (422 `insufficient_cash`) |
+| POST | /ledger/adjustments | `{amount,direction,date,description}` |
+| POST | /ledger/:id/reverse | `{reason}`; manual entries only (422 `use_source_screen` otherwise); reversing income needs cash |
+| GET/POST/PATCH | /expense-categories(/:id) | List, add, rename/switch off (409 `category_exists`) |
+| GET/POST | /expenses | List (filter `categoryId,status,from,to`); create `{categoryId,amount,expenseDate,payee?,description,proofKey?}` posts at once |
+| GET | /expenses/:id · /expenses/:id/proof | Detail, bill photo |
+| POST | /expenses/:id/reverse | `{reason}` |
+| POST | /snapshots/generate | `{month: YYYY-MM}` finished month only (422 `month_not_finished`); new version each run |
+| GET | /snapshots · /snapshots/:id | Stored snapshots, newest first |
 
 ### Dashboard & reports
 | Method | Path | Purpose | Roles |

@@ -8,7 +8,7 @@ import { colors } from './theme';
  * Shows a payment screenshot. The server only serves it to signed-in people who may see the payment, so it is
  * downloaded with the bearer token into the app cache and displayed from there (never a public URL).
  */
-export function ProofImage({ paymentId, kind = 'payments' }: { paymentId: string; kind?: 'payments' | 'loan-payments' }) {
+export function ProofImage({ paymentId, kind = 'payments' }: { paymentId: string; kind?: 'payments' | 'loan-payments' | 'expenses' }) {
   const [uri, setUri] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);

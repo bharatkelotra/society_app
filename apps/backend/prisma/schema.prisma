@@ -532,3 +532,74 @@ model LoanPayment {
   @@map("loan_payments")
 }
 
+
+enum ExpenseStatus {
+  POSTED
+  REVERSED
+}
+
+/// Admin-managed list of expense categories (D-084). Never deleted, only deactivated.
+model ExpenseCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  societyId String   @map("society_id") @db.Uuid
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  expenses Expense[]
+
+  @@unique([societyId, name])
+  @@map("expense_categories")
+}
+
+/// An expense posted to the ledger at once (D-083); corrected by reversal.
+model Expense {
+  id                  String        @id @default(uuid()) @db.Uuid
+  societyId           String        @map("society_id") @db.Uuid
+  categoryId          String        @map("category_id") @db.Uuid
+  amount              Decimal       @db.Decimal(14, 2)
+  expenseDate         DateTime      @map("expense_date") @db.Date
+  payee               String?
+  description         String
+  proofKey            String?       @map("proof_key")
+  status              ExpenseStatus @default(POSTED)
+  ledgerTransactionId String        @unique @map("ledger_transaction_id") @db.Uuid
+  createdBy           String        @map("created_by") @db.Uuid
+  reversalReason      String?       @map("reversal_reason")
+  reversedBy          String?       @map("reversed_by") @db.Uuid
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+
+  @@index([societyId, expenseDate])
+  @@map("expenses")
+}
+
+/// Immutable month-end position (D-082). A new run for the same month adds a new version.
+model MonthlySnapshot {
+  id                    String   @id @default(uuid()) @db.Uuid
+  societyId             String   @map("society_id") @db.Uuid
+  snapshotMonth         DateTime @map("snapshot_month") @db.Date
+  version               Int
+  periodStart           DateTime @map("period_start") @db.Date
+  periodEnd             DateTime @map("period_end") @db.Date
+  openingCash           Decimal  @map("opening_cash") @db.Decimal(14, 2)
+  collectionsReceived   Decimal  @map("collections_received") @db.Decimal(14, 2)
+  penaltiesReceived     Decimal  @map("penalties_received") @db.Decimal(14, 2)
+  emiPrincipalReceived  Decimal  @map("emi_principal_received") @db.Decimal(14, 2)
+  emiInterestReceived   Decimal  @map("emi_interest_received") @db.Decimal(14, 2)
+  otherIncome           Decimal  @map("other_income") @db.Decimal(14, 2)
+  loansDisbursed        Decimal  @map("loans_disbursed") @db.Decimal(14, 2)
+  expensesPaid          Decimal  @map("expenses_paid") @db.Decimal(14, 2)
+  otherPayments         Decimal  @map("other_payments") @db.Decimal(14, 2)
+  openingBalanceEntries Decimal  @map("opening_balance_entries") @db.Decimal(14, 2)
+  adjustmentsNet        Decimal  @map("adjustments_net") @db.Decimal(14, 2)
+  reversalsNet          Decimal  @map("reversals_net") @db.Decimal(14, 2)
+  closingCash           Decimal  @map("closing_cash") @db.Decimal(14, 2)
+  outstandingPrincipal  Decimal  @map("outstanding_principal") @db.Decimal(14, 2)
+  generatedBy           String   @map("generated_by") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([societyId, snapshotMonth, version])
+  @@map("monthly_snapshots")
+}

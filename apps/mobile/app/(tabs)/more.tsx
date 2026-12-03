@@ -23,6 +23,8 @@ export default function More() {
       ) : null}
       {isAdmin ? (
         <>
+          <Button title="Society balance" onPress={() => router.push('/balance')} />
+          <Text style={{ height: spacing.sm }} />
           <Button title="Payments to review" variant="secondary" onPress={() => router.push('/payments')} />
           <Text style={{ height: spacing.sm }} />
           <Button title="Settings" variant="secondary" onPress={() => router.push('/settings')} />
