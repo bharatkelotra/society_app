@@ -1,7 +1,9 @@
 import { createLoanSchema, MemberDto } from '@society/shared';
+import { t } from '../../i18n';
 import { Stack, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { MemberPicker } from '../../components/MemberPicker';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, ErrorText, Input } from '../../components/ui';
@@ -38,7 +40,7 @@ export default function NewLoan() {
   if (picking) {
     return (
       <>
-        <Stack.Screen options={{ title: picking === 'borrower' ? 'Choose borrower' : 'Choose master' }} />
+        <Stack.Screen options={{ title: t(picking === 'borrower' ? 'Choose borrower' : 'Choose master') }} />
         <MemberPicker
           onPick={(m: MemberDto) => {
             if (picking === 'borrower') {
@@ -92,7 +94,7 @@ export default function NewLoan() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'New loan' }} />
+      <Stack.Screen options={{ title: t('New loan') }} />
       <Button title={borrower ? `Borrower: ${borrower.name} (change)` : 'Choose borrower'} variant="secondary" onPress={() => setPicking('borrower')} />
       <View style={{ height: spacing.md }} />
       {borrower ? (

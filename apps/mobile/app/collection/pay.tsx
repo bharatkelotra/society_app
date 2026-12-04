@@ -1,7 +1,9 @@
 import { PAYMENT_MODES, PaymentMode } from '@society/shared';
+import { t } from '../../i18n';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { colors, spacing } from '../../components/theme';
 import { QuoteCard } from '../../components/QuoteCard';
 import { Button, Card, Chip, ErrorText, Input, Row } from '../../components/ui';
@@ -82,7 +84,7 @@ export default function PayDue() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: isAdmin ? 'Record payment' : 'Submit payment' }} />
+      <Stack.Screen options={{ title: t(isAdmin ? 'Record payment' : 'Submit payment') }} />
       <Card>
         <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{params.memberName}</Text>
         <Row label="Month" value={params.month ? formatMonth(params.month) : ''} />

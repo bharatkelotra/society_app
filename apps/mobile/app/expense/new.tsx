@@ -1,6 +1,8 @@
 import { Stack, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import { colors, spacing } from '../../components/theme';
 import { Button, Chip, ErrorText, Input } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
@@ -58,7 +60,7 @@ export default function NewExpense() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'Add expense' }} />
+      <Stack.Screen options={{ title: t('Add expense') }} />
       <Text style={{ color: colors.muted, marginBottom: spacing.xs }}>Category</Text>
       {cats.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.sm }}>

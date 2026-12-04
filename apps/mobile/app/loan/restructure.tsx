@@ -1,7 +1,9 @@
 import { restructureLoanSchema, MemberDto } from '@society/shared';
+import { t } from '../../i18n';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { MemberPicker } from '../../components/MemberPicker';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, ErrorText, Input } from '../../components/ui';
@@ -33,7 +35,7 @@ export default function RestructureLoan() {
   if (picking) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Choose master' }} />
+        <Stack.Screen options={{ title: t('Choose master') }} />
         <MemberPicker
           onPick={(m: MemberDto) => {
             setMaster(m.id === l.responsibleMaster.id ? null : { id: m.id, name: m.name });
@@ -76,7 +78,7 @@ export default function RestructureLoan() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: `Restructure ${l.loanNumber}` }} />
+      <Stack.Screen options={{ title: t(`Restructure ${l.loanNumber}`) }} />
       <Card>
         <Text style={{ color: colors.muted }}>
           Change only what is needed. Payments already made are never changed; the new terms apply to dues that are not paid yet. Every change is recorded

@@ -1,6 +1,8 @@
 import { Stack, useRouter } from 'expo-router';
+import { t } from '../i18n';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Card, Chip, EmptyState, ErrorText, MoneyText } from '../components/ui';
 import { usePayments } from '../services/api/collections';
@@ -27,7 +29,7 @@ export default function Payments() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Payments' }} />
+      <Stack.Screen options={{ title: t('Payments') }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.md }}>
         {FILTERS.map((f) => (
           <Chip key={f.label} label={f.label} selected={status === f.key} onPress={() => setStatus(f.key)} />

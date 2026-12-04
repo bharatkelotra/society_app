@@ -1,14 +1,6 @@
 import { ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  TextInputProps,
-  View,
-  ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { Text } from './AppText';
 import { formatInr } from '../utils/money';
 import { colors, spacing } from './theme';
 

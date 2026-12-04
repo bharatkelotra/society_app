@@ -1,5 +1,6 @@
 import type { MemberDto } from '@society/shared';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './AppText';
 import { colors, spacing } from './theme';
 import { Badge } from './ui';
 

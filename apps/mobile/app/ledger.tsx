@@ -1,7 +1,9 @@
 import type { LedgerEntryDto, LedgerTypeName } from '@society/shared';
+import { t } from '../i18n';
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Button, Card, Chip, EmptyState, ErrorText, Input, MoneyText } from '../components/ui';
 import { ApiError } from '../services/api/client';
@@ -60,7 +62,7 @@ export default function Ledger() {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'All transactions' }} />
+      <Stack.Screen options={{ title: t('All transactions') }} />
       {isAdmin ? <Button title="Add other income, payment or adjustment" variant="secondary" onPress={() => router.push('/ledger-entry/new')} /> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: spacing.md }}>
         {FILTERS.map((x, i) => (

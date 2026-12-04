@@ -1,7 +1,9 @@
 import { PAYMENT_MODES, PaymentMode } from '@society/shared';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Image, ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import { colors, spacing } from '../../components/theme';
 import { QuoteCard } from '../../components/QuoteCard';
 import { Button, Card, Chip, ErrorText, Input, Row } from '../../components/ui';
@@ -75,7 +77,7 @@ export default function PayBatch() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: isAdmin ? 'Record payments' : 'Submit payments' }} />
+      <Stack.Screen options={{ title: t(isAdmin ? 'Record payments' : 'Submit payments') }} />
       <Card>
         <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>
           {ids.length} {ids.length === 1 ? 'due' : 'dues'} selected

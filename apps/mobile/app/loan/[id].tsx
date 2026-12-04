@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import { colors, spacing } from '../../components/theme';
 import { Badge, Button, Card, EmptyState, ErrorText, Input, MoneyText, Row } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
@@ -78,7 +80,7 @@ export default function LoanDetails() {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: l.loanNumber }} />
+      <Stack.Screen options={{ title: t(l.loanNumber) }} />
       <Card>
         <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: spacing.sm }}>
           {l.beneficiary.name} <Badge label={LOAN_STATUS_LABEL[l.status]} tone={LOAN_STATUS_TONE[l.status]} />

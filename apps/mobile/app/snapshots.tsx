@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
+import { t } from '../i18n';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Button, Card, EmptyState, ErrorText, Input, MoneyText, Row } from '../components/ui';
 import { ApiError } from '../services/api/client';
@@ -35,7 +37,7 @@ export default function Snapshots() {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Month-end snapshots' }} />
+      <Stack.Screen options={{ title: t('Month-end snapshots') }} />
       {isAdmin ? (
       <Card>
         <Input label="Month (YYYY-MM)" autoCapitalize="none" value={month} onChangeText={(v) => { setMonth(v); keyRef.current = newIdempotencyKey(); }} />

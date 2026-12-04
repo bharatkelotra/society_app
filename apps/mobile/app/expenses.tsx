@@ -1,7 +1,9 @@
 import type { ExpenseStatus } from '@society/shared';
+import { t } from '../i18n';
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Button, Card, Chip, EmptyState, ErrorText, MoneyText } from '../components/ui';
 import { useExpenses } from '../services/api/ledger';
@@ -20,7 +22,7 @@ export default function Expenses() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Expenses' }} />
+      <Stack.Screen options={{ title: t('Expenses') }} />
       {isAdmin ? (
         <>
           <Button title="Add an expense" onPress={() => router.push('/expense/new')} />

@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../components/theme';
+import { t } from '../../i18n';
 import { useUnreadCount } from '../../services/api/receipts';
 import { useAuth } from '../../store/auth';
 import { TabName, visibleTabs } from '../../utils/tabs';
@@ -38,7 +39,7 @@ export default function TabsLayout() {
           key={name}
           name={name}
           options={{
-            title: TITLES[name],
+            title: t(TITLES[name]),
             href: allowed.has(name) ? undefined : null,
             tabBarBadge: name === 'more' && unread > 0 ? unread : undefined,
             tabBarIcon: ({ focused, color, size }) => (

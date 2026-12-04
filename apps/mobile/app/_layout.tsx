@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { colors } from '../components/theme';
 import { AuthProvider, useAuth } from '../store/auth';
+import { getLang, Lang, loadLang, onLangChange } from '../i18n';
 
 /** Redirects between the signed-out stack, the forced password change, and the main tabs. */
 function AuthGate() {
@@ -42,6 +43,13 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
+  // Changing the language redraws the whole app (the screens are keyed by language).
+  const [lang, setLang] = useState<Lang>(getLang());
+  useEffect(() => {
+    const off = onLangChange(() => setLang(getLang()));
+    void loadLang();
+    return off;
+  }, []);
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } }),
   );
@@ -49,7 +57,7 @@ export default function RootLayout() {
     <QueryClientProvider client={client}>
       <AuthProvider>
         <StatusBar style="auto" />
-        <AuthGate />
+        <AuthGate key={lang} />
       </AuthProvider>
     </QueryClientProvider>
   );

@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, ErrorText, MoneyText, Row } from '../../components/ui';
 import { useDashboard } from '../../services/api/reports';

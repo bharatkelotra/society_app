@@ -1,7 +1,9 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Share, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Share, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import ViewShot, { ViewShotRef } from 'react-native-view-shot';
 import { colors, spacing } from '../../components/theme';
 import { Button, ErrorText } from '../../components/ui';
@@ -21,8 +23,16 @@ export default function ReceiptScreen() {
   if (!r) return <ErrorText>{(query.error as Error | null)?.message ?? 'Receipt not found'}</ErrorText>;
   const void_ = r.status === 'VOID';
 
-  const text = `${r.societyName}
-Receipt ${r.receiptNumber}${void_ ? ' (VOID)' : ''}\n${r.member.name} (${r.member.memberCode})\n${r.title}\n${r.lines.map((l) => `${l.label}: ${formatInr(l.amount)}`).join('\n')}\nTotal: ${formatInr(r.totalAmount)}\nPaid on ${formatDate(r.paymentDate)} by ${MODE_LABEL[r.paymentMode as keyof typeof MODE_LABEL] ?? r.paymentMode}`;
+  const modeText = t(MODE_LABEL[r.paymentMode as keyof typeof MODE_LABEL] ?? r.paymentMode);
+  const text = [
+    r.societyName,
+    `${t('Receipt')} ${r.receiptNumber}${void_ ? ` (${t('VOID')})` : ''}`,
+    `${r.member.name} (${r.member.memberCode})`,
+    t(r.title),
+    ...r.lines.map((l) => `${t(l.label)}: ${formatInr(l.amount)}`),
+    `${t('Total')}: ${formatInr(r.totalAmount)}`,
+    `${t('Paid on')} ${formatDate(r.paymentDate)} - ${modeText}`,
+  ].join('\n');
 
   const share = async () => {
     setBusy(true);
@@ -50,7 +60,7 @@ Receipt ${r.receiptNumber}${void_ ? ' (VOID)' : ''}\n${r.member.name} (${r.membe
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }}>
-      <Stack.Screen options={{ title: 'Receipt' }} />
+      <Stack.Screen options={{ title: t('Receipt') }} />
       <ViewShot ref={shot} options={{ format: 'png', quality: 1 }}>
         <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: spacing.lg, borderWidth: 1, borderColor: colors.border }}>
           <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 2 }}>{r.societyName}</Text>

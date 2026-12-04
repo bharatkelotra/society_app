@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import { Text } from '../components/AppText';
+import { Alert, t } from '../i18n';
 import { colors, spacing } from '../components/theme';
 import { Button, Card, ErrorText, Input, MoneyText, Row } from '../components/ui';
 import { ApiError } from '../services/api/client';
@@ -57,7 +59,7 @@ export default function Settings() {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Settings' }} />
+      <Stack.Screen options={{ title: t('Settings') }} />
       {query.isError ? <ErrorText>{(query.error as Error).message}</ErrorText> : null}
       <Card>
         <Row label="Monthly contribution now" value={<MoneyText amount={s?.currentAmount} />} />

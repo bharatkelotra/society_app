@@ -1,7 +1,8 @@
 import type { CollectionDto } from '@society/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { CollectionRow } from '../../components/CollectionRow';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, Chip, EmptyState, ErrorText, MoneyText } from '../../components/ui';

@@ -1,5 +1,7 @@
 import { Stack, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
+import { Alert, t } from '../i18n';
 import { colors, spacing } from '../components/theme';
 import { Button, Card, EmptyState, ErrorText } from '../components/ui';
 import { useMarkAllRead, useMarkRead, useNotifications, useRunReminders } from '../services/api/receipts';
@@ -37,7 +39,7 @@ export default function Notifications() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Notifications' }} />
+      <Stack.Screen options={{ title: t('Notifications') }} />
       <Button title="Mark all as read" variant="secondary" disabled={(query.data?.unread ?? 0) === 0} loading={markAll.isPending} onPress={() => markAll.mutate()} />
       {isAdmin ? (
         <>

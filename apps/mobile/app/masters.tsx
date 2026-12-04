@@ -1,5 +1,7 @@
 import { Stack, useRouter } from 'expo-router';
-import { ActivityIndicator, RefreshControl, ScrollView, Text } from 'react-native';
+import { t } from '../i18n';
+import { ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import { Text } from '../components/AppText';
 import { MemberRow } from '../components/MemberRow';
 import { colors, spacing } from '../components/theme';
 import { Card, EmptyState, ErrorText } from '../components/ui';
@@ -15,7 +17,7 @@ export default function Masters() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Master members' }} />
+      <Stack.Screen options={{ title: t('Master members') }} />
       {query.isError ? <ErrorText>{(query.error as Error).message}</ErrorText> : null}
       {query.data?.length === 0 ? <EmptyState title="No master members yet" hint="Mark a member as a master or assign one to a member." /> : null}
       {query.data?.map(({ master, members }) => (

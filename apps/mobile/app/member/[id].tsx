@@ -1,7 +1,9 @@
 import type { MemberHistoryEntryDto } from '@society/shared';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import { colors, spacing } from '../../components/theme';
 import { Badge, Button, Card, EmptyState, ErrorText, MoneyText, Row } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
@@ -75,7 +77,7 @@ export default function MemberDetails() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: m.name }} />
+      <Stack.Screen options={{ title: t(m.name) }} />
       <Card>
         <Text style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
           {m.name}

@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Text } from './AppText';
 import { API_URL, session } from '../services/api/client';
 import { colors } from './theme';
 

@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
+import { t } from '../i18n';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Button, Card, ErrorText, Input } from '../components/ui';
 import { ApiError } from '../services/api/client';
@@ -25,7 +27,7 @@ export default function ExpenseCategories() {
   };
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'Expense categories' }} />
+      <Stack.Screen options={{ title: t('Expense categories') }} />
       {isAdmin ? (
         <Card>
           <Input label="New category" value={name} onChangeText={setName} />

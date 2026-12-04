@@ -1,7 +1,9 @@
 import { PAYMENT_MODES, PaymentMode } from '@society/shared';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, Chip, ErrorText, Input, Row } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
@@ -61,7 +63,7 @@ export default function ForecloseLoan() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'Close loan early' }} />
+      <Stack.Screen options={{ title: t('Close loan early') }} />
       <Card>
         <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{params.borrower}</Text>
         <Row label="Loan" value={params.loanNumber} />

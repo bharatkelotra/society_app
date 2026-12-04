@@ -1,5 +1,6 @@
 import type { LoanDto } from '@society/shared';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './AppText';
 import { LOAN_STATUS_LABEL, LOAN_STATUS_TONE } from '../utils/loans';
 import { colors, spacing } from './theme';
 import { Badge, MoneyText } from './ui';

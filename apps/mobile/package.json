@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"(lint added later)\"",
-    "test": "echo \"mobile tests added with the first feature screens\""
+    "test": "echo \"mobile tests added with the first feature screens\"",
+    "check:i18n": "node scripts/check-i18n.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",

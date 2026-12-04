@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { t } from '../../i18n';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Text } from 'react-native';
+import { ActivityIndicator, ScrollView } from 'react-native';
+import { Text } from '../../components/AppText';
 import { ProofImage } from '../../components/ProofImage';
 import { colors, spacing } from '../../components/theme';
 import { Badge, Button, Card, ErrorText, Input, MoneyText, Row } from '../../components/ui';
@@ -23,7 +25,7 @@ export default function ExpenseDetails() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'Expense' }} />
+      <Stack.Screen options={{ title: t('Expense') }} />
       <Card>
         <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: spacing.sm }}>
           {e.category.name} {e.status === 'REVERSED' ? <Badge label="REVERSED" tone="muted" /> : null}

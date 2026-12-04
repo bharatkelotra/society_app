@@ -1,5 +1,7 @@
 import { useRouter } from 'expo-router';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView } from 'react-native';
+import { Text } from '../../components/AppText';
+import { LanguageSwitch } from '../../components/LanguageSwitch';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card } from '../../components/ui';
 import { useUnreadCount } from '../../services/api/receipts';
@@ -42,6 +44,9 @@ export default function More() {
           <Text style={{ height: spacing.sm }} />
         </>
       ) : null}
+      <Text style={{ color: colors.muted, marginBottom: spacing.xs }}>Language / भाषा</Text>
+      <LanguageSwitch />
+      <Text style={{ height: spacing.md }} />
       <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
     </ScrollView>
   );

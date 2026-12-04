@@ -1,6 +1,7 @@
 import type { CollectionDto } from '@society/shared';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './AppText';
 import { DUE_LABEL, DUE_TONE, dueState, formatMonth } from '../utils/collections';
 import { formatDate } from '../utils/dates';
 import { formatInr } from '../utils/money';

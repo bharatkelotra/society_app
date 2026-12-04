@@ -1,5 +1,7 @@
 import { Stack, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { t } from '../i18n';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Card, EmptyState, ErrorText } from '../components/ui';
 import { useUsers } from '../services/api/members';
@@ -14,7 +16,7 @@ export default function Users() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Users & roles' }} />
+      <Stack.Screen options={{ title: t('Users & roles') }} />
       {query.isError ? <ErrorText>{(query.error as Error).message}</ErrorText> : null}
       {query.data?.length === 0 ? <EmptyState title="No users" /> : null}
       {query.data?.map((u) => (

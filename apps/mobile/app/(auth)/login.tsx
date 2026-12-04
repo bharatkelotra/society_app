@@ -2,7 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { LoginInput, loginSchema } from '@society/shared';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { Text } from '../../components/AppText';
+import { LanguageSwitch } from '../../components/LanguageSwitch';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing } from '../../components/theme';
 import { Button, ErrorText, Input } from '../../components/ui';
@@ -72,6 +74,8 @@ export default function LoginScreen() {
           />
           <ErrorText>{serverError}</ErrorText>
           <Button title="Sign in" onPress={onSubmit} loading={isSubmitting} />
+          <Text style={{ height: spacing.lg }} />
+          <LanguageSwitch />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

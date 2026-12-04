@@ -1,5 +1,7 @@
 import { Stack, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { t } from '../i18n';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Card, EmptyState, ErrorText, MoneyText } from '../components/ui';
 import { useReceipts } from '../services/api/receipts';
@@ -15,7 +17,7 @@ export default function Receipts() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Receipts' }} />
+      <Stack.Screen options={{ title: t('Receipts') }} />
       {query.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       {query.isError ? <ErrorText>{(query.error as Error).message}</ErrorText> : null}
       {query.data?.data.length === 0 ? <EmptyState title="No receipts yet" hint="A receipt is created whenever a payment is confirmed." /> : null}

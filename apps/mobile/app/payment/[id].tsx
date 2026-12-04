@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import { colors, spacing } from '../../components/theme';
 import { ProofImage } from '../../components/ProofImage';
 import { Badge, Button, Card, EmptyState, ErrorText, Input, MoneyText, Row } from '../../components/ui';
@@ -98,7 +100,7 @@ const penaltyShown = penaltyText ?? p.penaltyAmount;
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Payment' }} />
+      <Stack.Screen options={{ title: t('Payment') }} />
       <Card>
         <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text }}>
           {p.member.name}

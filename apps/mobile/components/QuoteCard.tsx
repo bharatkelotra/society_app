@@ -1,5 +1,6 @@
 import type { PaymentQuoteDto } from '@society/shared';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { Text } from './AppText';
 import { formatInr } from '../utils/money';
 import { colors, spacing } from './theme';
 import { Card, ErrorText } from './ui';

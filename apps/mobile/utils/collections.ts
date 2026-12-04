@@ -1,4 +1,5 @@
 import type { CollectionDto, PaymentMode, PaymentStatus } from '@society/shared';
+import { monthName } from '../i18n';
 
 export const MODE_LABEL: Record<PaymentMode, string> = {
   CASH: 'Cash',
@@ -17,9 +18,8 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
 
 /** 2026-12-01 -> Dec 2026 */
 export function formatMonth(ymd: string): string {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const [y, m] = ymd.split('-');
-  return `${months[Number(m) - 1]} ${y}`;
+  return `${monthName(Number(m) - 1)} ${y}`;
 }
 
 export function addMonths(monthStart: string, n: number): string {

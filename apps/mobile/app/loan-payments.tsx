@@ -1,7 +1,9 @@
 import type { PaymentStatus } from '@society/shared';
+import { t } from '../i18n';
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Card, Chip, EmptyState, ErrorText, MoneyText } from '../components/ui';
 import { useLoanPayments } from '../services/api/loan-payments';
@@ -27,7 +29,7 @@ export default function LoanPayments() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Loan payments' }} />
+      <Stack.Screen options={{ title: t('Loan payments') }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.md }}>
         {FILTERS.map((f) => (
           <Chip key={f.label} label={f.label} selected={status === f.key} onPress={() => setStatus(f.key)} />

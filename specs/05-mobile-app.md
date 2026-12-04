@@ -67,3 +67,10 @@ Hiding is UX only; the backend enforces authorization. Since D-089 every role se
 **Android only for v1 (D-025); iOS is deferred but must stay possible.** Follow the iOS-readiness rules in the decision log: Expo managed workflow, platform code behind `services/platform/`, `ios` block kept in `app.config.ts` but never built.
 
 EAS Build profiles (Android): `development`, `preview` (internal testers, APK), `production` (AAB for Play). Environment-specific API URLs. OTA updates via EAS Update for non-native changes.
+
+## Languages (English and Hindi, D-096)
+- **How it works:** `components/AppText.tsx` is a drop-in `Text` that translates its text; `i18n/index.ts` has `t()` and an `Alert` wrapper. Screens keep writing plain English; nothing else changes. A change of language redraws the app.
+- **Catalogs:** `i18n/hi-ui.ts` (the app's own text) and `i18n/hi-server.ts` (server-built text). Key = the English sentence; `{}` = a part that changes (name, amount, month); in Hindi use `{}` in order or `{1}`, `{2}` to reorder. Texts without an entry show in English.
+- **New or changed text:** write it in English, add the Hindi line to the right catalog, run `pnpm check:i18n` (checks the placeholders). In development the Metro log prints `[i18n-missing] <text>` for any text shown in Hindi mode without an entry.
+- **Style:** simple Hindi; common English words stay (loan, payment, balance, admin, master, notification, snapshot).
+

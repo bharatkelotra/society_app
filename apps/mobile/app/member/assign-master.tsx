@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { t } from '../../i18n';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { MemberPicker } from '../../components/MemberPicker';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, ErrorText, Input } from '../../components/ui';
@@ -29,7 +31,7 @@ export default function AssignMaster() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Stack.Screen options={{ title: 'Change master' }} />
+      <Stack.Screen options={{ title: t('Change master') }} />
       <View style={{ padding: spacing.lg, paddingBottom: 0 }}>
         <Card>
           <Text style={{ color: colors.muted, marginBottom: spacing.sm }}>

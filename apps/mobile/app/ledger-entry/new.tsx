@@ -1,6 +1,8 @@
 import { Stack, useRouter } from 'expo-router';
+import { t } from '../../i18n';
 import { useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { colors, spacing } from '../../components/theme';
 import { Button, Chip, ErrorText, Input } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
@@ -42,7 +44,7 @@ export default function NewLedgerEntry() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'Add entry' }} />
+      <Stack.Screen options={{ title: t('Add entry') }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {KINDS.map((k) => (
           <Chip key={k.key} label={k.label} selected={kind === k.key} onPress={() => setKind(k.key)} />

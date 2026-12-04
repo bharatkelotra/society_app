@@ -4,10 +4,11 @@ export function todayYmd(now: Date = new Date()): string {
   return parts; // en-CA formats as YYYY-MM-DD
 }
 
-/** 2026-04-05 -> 05 Apr 2026 (display only). */
+import { monthName } from '../i18n';
+
+/** 2026-04-05 -> 05 Apr 2026, or 05 अप्रैल 2026 in Hindi (display only). */
 export function formatDate(ymd: string | null | undefined): string {
   if (!ymd) return '—';
   const [y, m, d] = ymd.split('-');
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${d} ${months[Number(m) - 1]} ${y}`;
+  return `${d} ${monthName(Number(m) - 1)} ${y}`;
 }

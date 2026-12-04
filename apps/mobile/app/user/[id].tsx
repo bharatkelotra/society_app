@@ -1,7 +1,9 @@
 import { ROLE_CODES, RoleCode } from '@society/shared';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { Alert, t } from '../../i18n';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, Chip, EmptyState, ErrorText, Input } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
@@ -46,7 +48,7 @@ export default function EditUser() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: user.member?.name ?? user.mobileNumber }} />
+      <Stack.Screen options={{ title: t(user.member?.name ?? user.mobileNumber) }} />
       <Card>
         <Text style={{ color: colors.muted }}>Signs in with {user.mobileNumber}</Text>
         <Text style={{ color: colors.muted, marginTop: 2 }}>Status: {user.status === 'ACTIVE' ? 'Active' : 'Disabled'}</Text>

@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
+import { t as tr } from '../i18n';
 import { useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Card, Chip, EmptyState, ErrorText, Input } from '../components/ui';
 import { ReportKind, useReport } from '../services/api/reports';
@@ -47,7 +49,7 @@ export default function Reports() {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Reports' }} />
+      <Stack.Screen options={{ title: tr('Reports') }} />
       {kinds.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.md }}>
           {kinds.map((k) => (

@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { t } from '../../i18n';
 import { ROLE_CODES, RoleCode } from '@society/shared';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { z } from 'zod';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card, Chip, ErrorText, Input } from '../../components/ui';
@@ -45,7 +47,7 @@ export default function CreateLogin() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'Create app login' }} />
+      <Stack.Screen options={{ title: t('Create app login') }} />
       <Card>
         <Text style={{ color: colors.text, fontWeight: '600' }}>{m.name}</Text>
         <Text style={{ color: colors.muted }}>Signs in with {m.mobileNumber}</Text>

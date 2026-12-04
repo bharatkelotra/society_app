@@ -1,6 +1,8 @@
 import { Stack, useRouter } from 'expo-router';
+import { t } from '../i18n';
 import { useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { colors, spacing } from '../components/theme';
 import { Badge, Button, Card, ErrorText, MoneyText, Row } from '../components/ui';
 import { useBalance, useReconciliation } from '../services/api/ledger';
@@ -20,7 +22,7 @@ export default function Balance() {
       contentContainerStyle={{ padding: spacing.lg }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
-      <Stack.Screen options={{ title: 'Society balance' }} />
+      <Stack.Screen options={{ title: t('Society balance') }} />
       {query.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       {query.isError ? <ErrorText>{(query.error as Error).message}</ErrorText> : null}
       {b ? (

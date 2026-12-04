@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { t } from '../../i18n';
 import { createMemberSchema, MemberDto } from '@society/shared';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { z } from 'zod';
 import { MemberPicker } from '../../components/MemberPicker';
 import { colors, spacing } from '../../components/theme';
@@ -75,7 +77,7 @@ function FormBody({
   if (picking) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Choose master' }} />
+        <Stack.Screen options={{ title: t('Choose master') }} />
         <MemberPicker onPick={(m) => { setMaster({ id: m.id, name: m.name }); setPicking(false); }} />
       </>
     );
@@ -83,7 +85,7 @@ function FormBody({
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: id ? 'Edit member' : 'Add member' }} />
+      <Stack.Screen options={{ title: t(id ? 'Edit member' : 'Add member') }} />
       <Controller control={control} name="name" render={({ field }) => (
         <Input label="Full name" value={field.value} onChangeText={field.onChange} error={errors.name?.message} />
       )} />
