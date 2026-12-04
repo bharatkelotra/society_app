@@ -67,6 +67,8 @@ export default function LoanDetails() {
       ],
     );
 
+  // Everyone can see this loan; only the Admin, the borrower, their master or the responsible master can pay (D-089).
+  const canPay = isAdmin || (!!user?.memberId && [l.beneficiary.id, l.beneficiaryMasterId, l.responsibleMaster.id].includes(user.memberId));
   const canRestructure = isAdmin && (l.status === 'APPROVED' || l.status === 'DISBURSED');
 
   return (
@@ -130,7 +132,7 @@ export default function LoanDetails() {
               ) : null}
             </View>
           ))}
-          {firstUnpaid && !firstUnpaid.payment && l.status === 'DISBURSED' ? (
+          {canPay && firstUnpaid && !firstUnpaid.payment && l.status === 'DISBURSED' ? (
             <>
               <Text style={{ height: spacing.sm }} />
               <Button

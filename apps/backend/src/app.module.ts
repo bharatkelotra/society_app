@@ -12,6 +12,9 @@ import { IdempotencyInterceptor } from './idempotency/idempotency.interceptor';
 import { LedgerModule } from './ledger/ledger.module';
 import { CollectionsModule } from './collections/collections.module';
 import { LoansModule } from './loans/loans.module';
+import { ReportsModule } from './reports/reports.module';
+import { ReceiptsModule } from './receipts/receipts.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { MembersModule } from './members/members.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -25,6 +28,9 @@ import { PrismaModule } from './prisma/prisma.module';
     MembersModule,
     CollectionsModule,
     LoansModule,
+    ReportsModule,
+    ReceiptsModule,
+    NotificationsModule,
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 120 }],
       skipIf: () => process.env.NODE_ENV === 'test', // tests hammer login; limits are exercised manually/in staging

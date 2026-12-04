@@ -17,6 +17,8 @@ async function main() {
     password: 'society_dev_only',
     port: PORT,
     persistent: true,
+    // New clusters use UTF-8 (the default on Windows is WIN1252, which cannot store the rupee sign or Hindi names).
+    initdbFlags: ['--encoding=UTF8', '--locale=C'],
   });
   const fresh = !existsSync(join(dataDir, 'PG_VERSION'));
   if (fresh) await pg.initialise();

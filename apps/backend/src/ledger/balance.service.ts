@@ -47,6 +47,63 @@ export function principalOutstanding(rows: Sums[]): Prisma.Decimal {
   return disbursed.minus(repaid);
 }
 
+export interface PeriodSummary {
+  opening: Prisma.Decimal;
+  collections: Prisma.Decimal;
+  penalties: Prisma.Decimal;
+  emiPrincipal: Prisma.Decimal;
+  emiInterest: Prisma.Decimal;
+  otherIncome: Prisma.Decimal;
+  loansDisbursed: Prisma.Decimal;
+  expenses: Prisma.Decimal;
+  otherPayments: Prisma.Decimal;
+  openingBalanceEntries: Prisma.Decimal;
+  adjustments: Prisma.Decimal;
+  reversals: Prisma.Decimal;
+  closing: Prisma.Decimal;
+  /** Cash by the ledger at the end of the period (must equal `closing`). */
+  ledgerCashAtEnd: Prisma.Decimal;
+  principalOwedAtEnd: Prisma.Decimal;
+}
+
+/**
+ * One period of the ledger by transaction date (D-082): opening + movements = closing. Shared by snapshots and the monthly
+ * report so the two can never disagree.
+ */
+export async function periodSummary(db: Db, societyId: string, start: string, end: string): Promise<PeriodSummary> {
+  const d = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
+  const before = await ledgerSums(db, societyId, { transactionDate: { lt: d(start) } });
+  const during = await ledgerSums(db, societyId, { transactionDate: { gte: d(start), lte: d(end) } });
+  const upToEnd = await ledgerSums(db, societyId, { transactionDate: { lte: d(end) } });
+  const opening = net(before, () => true);
+  const t = (type: string) => total(during, (r) => r.type === type);
+  const emiPrincipal = total(during, (r) => r.type === 'EMI_RECEIPT', 'principal');
+  const emiInterest = t('EMI_RECEIPT').minus(emiPrincipal);
+  const adjustments = net(during, (r) => r.type === 'ADJUSTMENT');
+  const reversals = net(during, (r) => r.type === 'REVERSAL');
+  const closing = opening
+    .plus(t('COLLECTION')).plus(t('PENALTY')).plus(emiPrincipal).plus(emiInterest).plus(t('OTHER_INCOME'))
+    .minus(t('LOAN_DISBURSEMENT')).minus(t('EXPENSE')).minus(t('OTHER_PAYMENT'))
+    .plus(t('OPENING_BALANCE')).plus(adjustments).plus(reversals);
+  return {
+    opening,
+    collections: t('COLLECTION'),
+    penalties: t('PENALTY'),
+    emiPrincipal,
+    emiInterest,
+    otherIncome: t('OTHER_INCOME'),
+    loansDisbursed: t('LOAN_DISBURSEMENT'),
+    expenses: t('EXPENSE'),
+    otherPayments: t('OTHER_PAYMENT'),
+    openingBalanceEntries: t('OPENING_BALANCE'),
+    adjustments,
+    reversals,
+    closing,
+    ledgerCashAtEnd: net(upToEnd, () => true),
+    principalOwedAtEnd: principalOutstanding(upToEnd),
+  };
+}
+
 /** Society balance and reconciliation (spec 03 §2, §8). Everything is computed from the ledger on demand (D-082). */
 @Injectable()
 export class BalanceService {

@@ -9,7 +9,7 @@ export type TabName = 'index' | 'members' | 'collections' | 'loans' | 'more';
 const TABS_BY_ROLE: Record<RoleCode, TabName[]> = {
   ADMIN: ['index', 'members', 'collections', 'loans', 'more'],
   MASTER_MEMBER: ['index', 'members', 'collections', 'loans', 'more'],
-  GENERAL_MEMBER: ['index', 'collections', 'loans', 'more'],
+  GENERAL_MEMBER: ['index', 'members', 'collections', 'loans', 'more'], // every member may view everything (D-089)
 };
 
 export function visibleTabs(roles: RoleCode[]): Set<TabName> {

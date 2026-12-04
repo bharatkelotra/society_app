@@ -9,7 +9,6 @@ import { OpeningBalanceService } from './opening-balance.service';
 @ApiTags('ledger')
 @ApiBearerAuth()
 @Controller('society/opening-balance')
-@Roles('ADMIN')
 export class OpeningBalanceController {
   constructor(private readonly service: OpeningBalanceService) {}
 
@@ -20,6 +19,7 @@ export class OpeningBalanceController {
 
   /** Set the starting cash, or correct it later (the old entry is reversed, never edited). */
   @Put()
+  @Roles('ADMIN')
   set(
     @CurrentUserDecorator() user: CurrentUser,
     @Body(new ZodValidationPipe(setOpeningBalanceSchema)) body: SetOpeningBalanceInput,

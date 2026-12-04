@@ -603,3 +603,73 @@ model MonthlySnapshot {
   @@unique([societyId, snapshotMonth, version])
   @@map("monthly_snapshots")
 }
+
+enum ReceiptKind {
+  CONTRIBUTION
+  LOAN_PAYMENT
+}
+
+enum ReceiptStatus {
+  VALID
+  VOID
+}
+
+/// Per society and year: the last receipt number handed out (row-locked, so numbers are sequential and unique).
+model ReceiptCounter {
+  societyId String @map("society_id") @db.Uuid
+  year      Int
+  lastNo    Int    @default(0) @map("last_no")
+
+  @@id([societyId, year])
+  @@map("receipt_counters")
+}
+
+/// One receipt per confirmed payment (D-091). A reversal turns it VOID; rows are never deleted.
+model Receipt {
+  id                   String        @id @default(uuid()) @db.Uuid
+  societyId            String        @map("society_id") @db.Uuid
+  receiptNumber        String        @map("receipt_number")
+  kind                 ReceiptKind
+  /// payments.id (CONTRIBUTION) or loan_payments.id (LOAN_PAYMENT)
+  paymentId            String        @map("payment_id") @db.Uuid
+  memberId             String        @map("member_id") @db.Uuid
+  memberName           String        @map("member_name")
+  memberCode           String        @map("member_code")
+  title                String
+  /// [{ label, amount }] in the order shown on the receipt
+  lines                Json
+  totalAmount          Decimal       @map("total_amount") @db.Decimal(14, 2)
+  paymentDate          DateTime      @map("payment_date") @db.Date
+  paymentMode          String        @map("payment_mode")
+  transactionReference String?       @map("transaction_reference")
+  receivedBy           String        @map("received_by")
+  status               ReceiptStatus @default(VALID)
+  voidReason           String?       @map("void_reason")
+  voidedAt             DateTime?     @map("voided_at") @db.Timestamptz
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([societyId, receiptNumber])
+  @@unique([kind, paymentId])
+  @@index([societyId, memberId])
+  @@index([societyId, createdAt])
+  @@map("receipts")
+}
+
+/// In-app notification for one user (D-093). `dedupeKey` makes a repeated job run create nothing new.
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  societyId   String    @map("society_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  type        String
+  title       String
+  message     String
+  relatedType String?   @map("related_type")
+  relatedId   String?   @map("related_id")
+  dedupeKey   String?   @map("dedupe_key")
+  readAt      DateTime? @map("read_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}

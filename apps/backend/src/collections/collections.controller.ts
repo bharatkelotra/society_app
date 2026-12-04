@@ -58,7 +58,6 @@ export class CollectionsController {
   }
 
   @Get('settings/collections')
-  @Roles('ADMIN')
   getSettings(@CurrentUserDecorator() user: CurrentUser) {
     return this.settings.get(user.societyId);
   }

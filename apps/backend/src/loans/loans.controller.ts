@@ -62,7 +62,6 @@ export class LoansController {
 
   /** Cash the society has right now (ledger balance). Shown to the Admin before disbursing. */
   @Get('loans/cash-position')
-  @Roles('ADMIN')
   cash(@CurrentUserDecorator() user: CurrentUser) {
     return this.loans.cashPosition(user.societyId);
   }
@@ -70,13 +69,13 @@ export class LoansController {
   /** Monthly dues of the loans the caller may see (Admin all; Master their loans and members' loans; member own). */
   @Get('loan-dues')
   listDues(@CurrentUserDecorator() user: CurrentUser, @Query(new ZodValidationPipe(loanDueListQuerySchema)) query: LoanDueListQuery) {
-    return this.dues.list(user, this.loans.scope(user), query);
+    return this.dues.list(user, this.loans.viewScope(user), query);
   }
 
   @Get('loans/:id/dues')
   async loanDues(@CurrentUserDecorator() user: CurrentUser, @id() loanId: string) {
     await this.loans.get(user, loanId); // 404 when the loan is outside the caller's scope
-    return this.dues.forLoan(user.societyId, loanId);
+    return this.dues.forLoan(user, loanId);
   }
 
   @Get('loans/:id')
@@ -200,7 +199,6 @@ export class LoansController {
   }
 
   @Get('settings/loans')
-  @Roles('ADMIN')
   getSettings(@CurrentUserDecorator() user: CurrentUser) {
     return this.settings.get(user.societyId);
   }

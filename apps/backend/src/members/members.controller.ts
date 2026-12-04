@@ -81,7 +81,6 @@ export class MembersController {
   }
 
   @Get('masters')
-  @Roles('ADMIN', 'MASTER_MEMBER')
   masters(@CurrentUserDecorator() user: CurrentUser) {
     return this.members.masters(user);
   }

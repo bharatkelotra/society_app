@@ -81,11 +81,11 @@ Settings are held in `society_settings` (key/value or typed columns, effective-d
 `id, society_id, snapshot_month (1st), version, period_start, period_end, opening_cash, collections_received, penalties_received, emi_principal_received, emi_interest_received, other_income, loans_disbursed, expenses_paid, other_payments, opening_balance_entries, adjustments_net, reversals_net, closing_cash, outstanding_principal, generated_by, created_at`.
 - UNIQUE `(society_id, snapshot_month, version)`; UPDATE/DELETE/TRUNCATE blocked by trigger; CHECK `closing_cash = opening + movements`. Re-running a month adds a new version.
 
-### receipts
-`id, society_id, receipt_number (unique per society, sequential), payment_id, financial_transaction_id, file_key (S3), generated_at`
+### receipts (D-091)
+`id, society_id, receipt_number (unique per society, `R-YYYY-NNNNNN`), kind (CONTRIBUTION|LOAN_PAYMENT), payment_id (payments.id or loan_payments.id; UNIQUE with kind), member_id/name/code (snapshot), title, lines (JSON [{label, amount}]), total_amount, payment_date, payment_mode, transaction_reference, received_by, status (VALID|VOID), void_reason, voided_at, created_at`. Created in the confirming transaction; a trigger allows only VALID → VOID. `receipt_counters(society_id, year, last_no)` is the row-locked counter.
 
-### notifications
-`id, society_id, recipient_user_id, type, title, message, related_type, related_id, status (PENDING|SENT|FAILED), sent_at, read_at, created_at`
+### notifications (D-093)
+`id, society_id, user_id, type, title, message, related_type, related_id, dedupe_key (UNIQUE with user_id), read_at, created_at`.
 
 ### device_tokens (Phase 8)
 `id, user_id, token, platform, last_seen_at`

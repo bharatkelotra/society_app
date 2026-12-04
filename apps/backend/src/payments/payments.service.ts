@@ -16,9 +16,12 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { CollectionSettingsService, computePenalty } from '../collections/collection-settings.service';
 import { toDate, toYmd, todayIst } from '../common/dates';
+import { claimVisibility } from '../common/claims';
 import { AppError } from '../common/errors';
 import { LedgerService } from '../ledger/ledger.service';
 import { MembersService } from '../members/members.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ReceiptsService } from '../receipts/receipts.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
 
@@ -72,6 +75,8 @@ export class PaymentsService {
     private readonly audit: AuditService,
     private readonly uploads: UploadsService,
     private readonly settings: CollectionSettingsService,
+    private readonly receipts: ReceiptsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async submit(actor: CurrentUser, input: SubmitPaymentInput, client: Client): Promise<PaymentDto> {
@@ -397,6 +402,10 @@ export class PaymentsService {
         { societyId: actor.societyId, actorUserId: actor.id, action: 'payment.reject', recordType: 'payment', recordId: id, before: { status: p.status }, after: { status: 'REJECTED', reason }, ip: client.ip },
         tx,
       );
+      const owner = await tx.member.findUnique({ where: { id: p.memberId }, select: { name: true, masterMemberId: true } });
+      const rejection = { type: 'PAYMENT_REJECTED', title: 'Payment not accepted', message: `The contribution payment of ${owner?.name ?? 'the member'} was not accepted: ${reason}`, relatedType: 'payment', relatedId: id, dedupeKey: `payment-rejected:${id}` };
+      await this.notifications.toMembers(tx, actor.societyId, [p.memberId, owner?.masterMemberId], rejection);
+      await this.notifications.toUsers(tx, actor.societyId, [p.submittedBy], rejection);
       return this.dto(actor, updated);
     });
   }
@@ -447,6 +456,16 @@ export class PaymentsService {
         { societyId: actor.societyId, actorUserId: actor.id, action: 'payment.reverse', recordType: 'payment', recordId: id, before: { status: 'CONFIRMED' }, after: { status: 'REVERSED', reason }, ip: client.ip },
         tx,
       );
+      const voided = await this.receipts.voidFor(tx, 'CONTRIBUTION', id, reason);
+      const owner = await tx.member.findUnique({ where: { id: p.memberId }, select: { name: true, masterMemberId: true } });
+      await this.notifications.toMembers(tx, actor.societyId, [p.memberId, owner?.masterMemberId], {
+        type: 'PAYMENT_REVERSED',
+        title: 'Payment reversed',
+        message: `${owner?.name ?? 'A'} contribution payment was reversed${voided ? ` (receipt ${voided.receiptNumber} is void)` : ''}: ${reason}`,
+        relatedType: voided ? 'receipt' : 'payment',
+        relatedId: voided?.id ?? id,
+        dedupeKey: `payment-reversed:${id}`,
+      });
       return this.dto(actor, updated);
     });
   }
@@ -458,6 +477,7 @@ export class PaymentsService {
       status: query.status,
       memberId: query.memberId,
       batchId: query.batchId,
+      AND: [claimVisibility(user, 'payment')],
     };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.payment.count({ where }),
@@ -477,7 +497,7 @@ export class PaymentsService {
   }
 
   async proof(user: CurrentUser, id: string): Promise<{ data: Buffer; mime: string }> {
-    const p = await this.findVisible(user, id);
+    const p = await this.findVisible(user, id); // screenshots are visible to every member (D-089)
     const full = await this.prisma.payment.findUniqueOrThrow({ where: { id: p.id }, select: { proofKey: true } });
     if (!full.proofKey) throw new AppError('not_found', 'No screenshot was attached', HttpStatus.NOT_FOUND);
     return this.uploads.readProof(full.proofKey);
@@ -503,7 +523,7 @@ export class PaymentsService {
 
   private async findVisible(user: CurrentUser, id: string): Promise<PaymentRow> {
     const p = await this.prisma.payment.findFirst({
-      where: { id, societyId: user.societyId, member: this.members.scopeWhere(user) },
+      where: { id, societyId: user.societyId, member: this.members.scopeWhere(user), AND: [claimVisibility(user, 'payment')] },
       include: paymentInclude,
     });
     if (!p) throw notFound();
@@ -573,6 +593,30 @@ export class PaymentsService {
       { societyId: actor.societyId, actorUserId: actor.id, action, recordType: 'payment', recordId: id, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED', ledgerTransactionId: entry.id, contribution: p.amount.toFixed(2), penaltyComputed: p.penaltyComputed.toFixed(2), penaltyCharged: p.penaltyAmount.toFixed(2) }, ip: client.ip },
       tx,
     );
+    // The receipt is made in this same transaction (D-091), and the people concerned are told (D-093).
+    const month = toYmd(col.collectionMonth).slice(0, 7);
+    const member = p.collection.member;
+    const receipt = await this.receipts.issue(tx, actor, {
+      kind: 'CONTRIBUTION',
+      paymentId: id,
+      member: { id: member.id, name: member.name, memberCode: member.memberCode },
+      title: `Monthly contribution ${month}`,
+      lines: [
+        { label: `Contribution ${month}`, amount: p.amount.toFixed(2) },
+        ...(p.penaltyAmount.gt(0) ? [{ label: 'Late penalty', amount: p.penaltyAmount.toFixed(2) }] : []),
+      ],
+      paymentDate: toYmd(p.paymentDate),
+      paymentMode: p.paymentMode,
+      transactionReference: p.transactionReference,
+    });
+    await this.notifications.toMembers(tx, actor.societyId, [member.id, member.masterMemberId], {
+      type: 'PAYMENT_CONFIRMED',
+      title: 'Payment received',
+      message: `${member.name}: Rs ${p.amount.plus(p.penaltyAmount).toFixed(2)} received for contribution ${month}. Receipt ${receipt.receiptNumber}.`,
+      relatedType: 'receipt',
+      relatedId: receipt.id,
+      dedupeKey: `payment-confirmed:${id}`,
+    });
     return updated;
   }
 }

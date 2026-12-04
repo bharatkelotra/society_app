@@ -8,28 +8,36 @@ import type {
 } from '@society/shared';
 import { AuditService, Db } from '../audit/audit.service';
 import { addMonths, currentMonthIst, dayOfMonth, daysBetween, toDate, toYmd, todayIst } from '../common/dates';
+import { claimVisibility } from '../common/claims';
 import { AppError } from '../common/errors';
 import { MembersService } from '../members/members.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CollectionSettingsService } from './collection-settings.service';
 
-const collectionInclude = {
-  member: { select: { id: true, name: true, memberCode: true } },
-  payments: {
-    where: { status: { in: ['PENDING_APPROVAL', 'CONFIRMED'] as ('PENDING_APPROVAL' | 'CONFIRMED')[] } },
-    select: { id: true, status: true },
-    take: 1,
-  },
-} satisfies Prisma.MonthlyCollectionInclude;
+/** Waiting claims show only to the Admin, the submitter and the member (D-090); everyone sees confirmed payments. */
+const collectionIncludeFor = (user: CurrentUser) =>
+  ({
+    member: { select: { id: true, name: true, memberCode: true, masterMemberId: true } },
+    payments: {
+      where: { AND: [{ status: { in: ['PENDING_APPROVAL', 'CONFIRMED'] as ('PENDING_APPROVAL' | 'CONFIRMED')[] } }, claimVisibility(user, 'payment')] },
+      select: { id: true, status: true },
+      take: 1,
+    },
+  }) satisfies Prisma.MonthlyCollectionInclude;
 
-type CollectionRow = Prisma.MonthlyCollectionGetPayload<{ include: typeof collectionInclude }>;
+type CollectionRow = Prisma.MonthlyCollectionGetPayload<{ include: ReturnType<typeof collectionIncludeFor> }>;
 
-export function toCollectionDto(c: CollectionRow, today = todayIst(), perDay: Prisma.Decimal = new Prisma.Decimal(0)): CollectionDto {
+/** Who may pay a due: the Admin, the member themself, and the member's current master (reading is open to all, paying is not). */
+const mayPay = (user: CurrentUser | undefined, c: CollectionRow) =>
+  !!user && (user.roles.includes('ADMIN') || (!!user.memberId && (user.memberId === c.memberId || (user.roles.includes('MASTER_MEMBER') && user.memberId === c.member.masterMemberId))));
+
+export function toCollectionDto(c: CollectionRow, today = todayIst(), perDay: Prisma.Decimal = new Prisma.Decimal(0), user?: CurrentUser): CollectionDto {
   const due = toYmd(c.dueDate);
   const daysLate = c.status === 'PENDING' ? Math.max(0, daysBetween(due, today)) : 0;
   return {
     id: c.id,
-    member: c.member,
+    member: { id: c.member.id, name: c.member.name, memberCode: c.member.memberCode },
+    canPay: mayPay(user, c),
     collectionMonth: toYmd(c.collectionMonth),
     dueDate: due,
     expectedAmount: c.expectedAmount.toFixed(2),
@@ -107,7 +115,7 @@ export class CollectionsService {
       this.prisma.monthlyCollection.count({ where }),
       this.prisma.monthlyCollection.findMany({
         where,
-        include: collectionInclude,
+        include: collectionIncludeFor(user),
         orderBy: [{ member: { memberCode: 'asc' } }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -131,7 +139,7 @@ export class CollectionsService {
     const today = todayIst();
     const perDay = await this.settings.penaltyPerDay(user.societyId);
     return {
-      data: rows.map((r) => toCollectionDto(r, today, perDay)),
+      data: rows.map((r) => toCollectionDto(r, today, perDay, user)),
       meta: { page: query.page, pageSize: query.pageSize, total },
       summary: {
         month: query.month,
@@ -171,11 +179,11 @@ export class CollectionsService {
 
     const rows = await this.prisma.monthlyCollection.findMany({
       where: { societyId: user.societyId, memberId, collectionMonth: { gte: toDate(start) } },
-      include: collectionInclude,
+      include: collectionIncludeFor(user),
       orderBy: { collectionMonth: 'desc' },
     });
     const today = todayIst();
     const perDay = await this.settings.penaltyPerDay(user.societyId);
-    return rows.map((r) => toCollectionDto(r, today, perDay));
+    return rows.map((r) => toCollectionDto(r, today, perDay, user));
   }
 }

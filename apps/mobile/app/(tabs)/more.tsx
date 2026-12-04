@@ -2,31 +2,34 @@ import { useRouter } from 'expo-router';
 import { ScrollView, Text } from 'react-native';
 import { colors, spacing } from '../../components/theme';
 import { Button, Card } from '../../components/ui';
+import { useUnreadCount } from '../../services/api/receipts';
 import { useAuth } from '../../store/auth';
 
 export default function More() {
   const router = useRouter();
   const { user, signOut } = useAuth();
   const isAdmin = user?.roles.includes('ADMIN') ?? false;
-  const isMaster = user?.roles.includes('MASTER_MEMBER') ?? false;
+  const unread = useUnreadCount().data?.unread ?? 0;
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg }}>
       <Card>
         <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text }}>{user?.mobile}</Text>
         <Text style={{ color: colors.muted, marginTop: spacing.xs }}>{user?.roles.join(', ')}</Text>
       </Card>
-      {isAdmin || isMaster ? (
-        <>
-          <Button title="Master members" variant="secondary" onPress={() => router.push('/masters')} />
-          <Text style={{ height: spacing.sm }} />
-        </>
-      ) : null}
+      <Button title={unread > 0 ? `Notifications (${unread} new)` : 'Notifications'} onPress={() => router.push('/notifications')} />
+      <Text style={{ height: spacing.sm }} />
+      <Button title="Receipts" variant="secondary" onPress={() => router.push('/receipts')} />
+      <Text style={{ height: spacing.sm }} />
+      <Button title="Society balance" variant="secondary" onPress={() => router.push('/balance')} />
+      <Text style={{ height: spacing.sm }} />
+      <Button title="Reports" variant="secondary" onPress={() => router.push('/reports')} />
+      <Text style={{ height: spacing.sm }} />
+      <Button title="Master members" variant="secondary" onPress={() => router.push('/masters')} />
+      <Text style={{ height: spacing.sm }} />
+      <Button title={isAdmin ? 'Payments to review' : 'Contribution payments'} variant="secondary" onPress={() => router.push('/payments')} />
+      <Text style={{ height: spacing.sm }} />
       {isAdmin ? (
         <>
-          <Button title="Society balance" onPress={() => router.push('/balance')} />
-          <Text style={{ height: spacing.sm }} />
-          <Button title="Payments to review" variant="secondary" onPress={() => router.push('/payments')} />
-          <Text style={{ height: spacing.sm }} />
           <Button title="Settings" variant="secondary" onPress={() => router.push('/settings')} />
           <Text style={{ height: spacing.sm }} />
           <Button title="Users & roles" variant="secondary" onPress={() => router.push('/users')} />

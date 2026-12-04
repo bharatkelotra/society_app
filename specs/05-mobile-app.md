@@ -19,7 +19,7 @@ society-balance, reports/*, notifications, transactions, audit, settings, master
 | Master | Dashboard · My Members · Loans (assigned) · Notifications · Profile |
 | General | Dashboard (personal) · Collections · Loans · Receipts · Profile |
 
-Hiding is UX only; the backend enforces authorization.
+Hiding is UX only; the backend enforces authorization. Since D-089 every role sees the same read-only screens (dashboard, members, collections, loans, balance, reports); only action buttons differ (Admin: all; payers: pay/submit where allowed).
 
 ## 2. Screens
 

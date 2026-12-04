@@ -107,25 +107,28 @@ Legend for roles: **A** Admin, **M** Master (own scope), **G** General (own scop
 | POST | /snapshots/generate | `{month: YYYY-MM}` finished month only (422 `month_not_finished`); new version each run |
 | GET | /snapshots · /snapshots/:id | Stored snapshots, newest first |
 
-### Dashboard & reports
-| Method | Path | Purpose | Roles |
-|--------|------|---------|-------|
-| GET | /dashboard | Role-appropriate summary (Admin: society; M: assigned liabilities; G: personal) | any |
-| GET | /reports/monthly | `?month=`/`?year=`; income, expense, cash | A |
-| GET | /reports/members | Member-wise collection, loan outstanding, EMI status | A |
-| GET | /reports/loans | Loan register & outstanding | A |
-| GET | /reports/emi | Paid/pending/overdue | A |
-| GET | /reports/masters | Master-wise liability | A; M (self) |
-| GET | /reports/*/export | `format=csv\|pdf` (async if large) | A |
+### Dashboard & reports (Phase 7, built: D-086..D-088)
+| Method | Path | Notes | Roles |
+|---|---|---|---|
+| GET | /dashboard | Role-aware summary; cash and loans owed kept apart | any |
+| GET | /members/:id/transactions | Member history + totals (`from`,`to` optional) | A; M (their members); G (self) |
+| GET | /reports/monthly?month=YYYY-MM | Money in/out lines, expenses by category, opening/closing cash | A |
+| GET | /reports/annual?year=YYYY | One row per month: opening, in, loans out, expenses, closing | A |
+| GET | /reports/members?month= | Member-wise contribution and loan figures | A |
+| GET | /reports/loans?status= | Loan register with repaid/owed/overdue | A |
+| GET | /reports/emi?month= | Loan dues of the month: paid / pending / overdue with penalty | A |
+| GET | /reports/masters | Master-wise liability (a Master sees their own row) | A; M |
 
-### Receipts & notifications
-| Method | Path | Purpose | Roles |
-|--------|------|---------|-------|
-| GET | /receipts/:id | Metadata + signed S3 URL (short-lived) | A; owner |
-| POST | /receipts/:id/regenerate | Rebuild file | A |
-| GET | /notifications | History, `unread=true` | any (own) |
-| POST | /notifications/:id/read | | any |
-| POST | /devices | Register push token | any |
+### Receipts & notifications (Phase 8, built: D-091..D-095)
+| Method | Path | Notes | Roles |
+|---|---|---|---|
+| GET | /receipts | List (`memberId, kind, status, paymentId`, paged), readable by every member | any |
+| GET | /receipts/:id | One receipt: number, society, member, lines, total, mode, reference, received by, VALID/VOID | any |
+| GET | /notifications | The caller's own, newest first (`unread=true`), with `unread` count | any |
+| GET | /notifications/unread-count | `{unread}` for the badge | any |
+| POST | /notifications/:id/read · /notifications/read-all | Mark read (404 for someone else's) | any |
+| POST | /notifications/reminders/run | Run today's overdue reminders now (also runs daily 09:00 IST); repeat-safe | A |
+| (none) | receipts are created by payment confirmation and voided by reversal; no create/delete endpoint | | |
 
 ### Settings, users, audit
 | Method | Path | Purpose | Roles |
@@ -137,7 +140,8 @@ Legend for roles: **A** Admin, **M** Master (own scope), **G** General (own scop
 | GET | /health | Liveness/readiness | public |
 
 ## Authorization rules
-- Guard stack: JWT guard → role guard (`@Roles`) → **scope policy** (resource ownership: member self, master→assigned members, society match).
+- Guard stack: JWT guard → role guard (`@Roles`) → **scope policy**.
+- **Reading is open to every signed-in member (D-089):** all GET endpoints except `/users` (Admin only) return the whole society to any role (so the role columns marked A/M/G for reads in the tables above are superseded). Waiting payment claims are visible only to the Admin, the submitter, the member and the member's master (D-090). Every write is Admin only, except payment claims, which a member may submit for themself and a master for their members / loans they are responsible for.
 - All repositories filter by `society_id` taken from the token, never the request body.
 - A master's scope = members with an effective relationship **or** loans where they are `responsible_master_member_id`.
 

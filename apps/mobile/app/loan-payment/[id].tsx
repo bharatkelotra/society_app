@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text } from 'react-native';
 import { colors, spacing } from '../../components/theme';
@@ -6,6 +6,7 @@ import { ProofImage } from '../../components/ProofImage';
 import { Badge, Button, Card, EmptyState, ErrorText, Input, MoneyText, Row } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
 import { useApproveLoanBatch, useLoanPayment, useLoanPaymentAction, useLoanPayments } from '../../services/api/loan-payments';
+import { useReceiptOfPayment } from '../../services/api/receipts';
 import { useAuth } from '../../store/auth';
 import { formatMonth, MODE_LABEL, PAYMENT_STATUS_LABEL } from '../../utils/collections';
 import { formatDate } from '../../utils/dates';
@@ -18,7 +19,9 @@ export default function LoanPaymentDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const isAdmin = user?.roles.includes('ADMIN') ?? false;
+  const router = useRouter();
   const query = useLoanPayment(id);
+  const receipt = useReceiptOfPayment(id, query.data?.status === 'CONFIRMED' || query.data?.status === 'REVERSED');
   const approve = useLoanPaymentAction(id, 'approve');
   const reject = useLoanPaymentAction(id, 'reject');
   const cancel = useLoanPaymentAction(id, 'cancel');
@@ -110,6 +113,10 @@ export default function LoanPaymentDetails() {
           <Text style={{ fontWeight: '600', color: colors.text, marginBottom: spacing.sm }}>Payment screenshot</Text>
           <ProofImage paymentId={p.id} kind="loan-payments" />
         </Card>
+      ) : null}
+
+      {receipt.data ? (
+        <Button title={`View receipt ${receipt.data.receiptNumber}`} variant="secondary" onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: receipt.data!.id } })} />
       ) : null}
 
       <ErrorText>{error}</ErrorText>

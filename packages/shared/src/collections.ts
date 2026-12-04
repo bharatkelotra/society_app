@@ -124,6 +124,8 @@ export interface PaymentSummaryDto {
 export interface CollectionDto {
   id: string;
   member: MemberRef;
+  /** The viewer may pay or submit this due (Admin, the member, the member's master). Everyone may see it. */
+  canPay: boolean;
   /** YYYY-MM-01 */
   collectionMonth: string;
   dueDate: string;

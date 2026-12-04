@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { CurrentUser, LoanDueDto, LoanDueListQuery, Paginated } from '@society/shared';
 import { addMonths, currentMonthIst, dayOfMonth, daysBetween, toDate, toYmd, todayIst } from '../common/dates';
+import { claimVisibility } from '../common/claims';
 import { AppError } from '../common/errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { monthlyInterest } from './loan-math';
@@ -9,17 +10,22 @@ import { LoanSettingsService } from './loan-settings.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
-const dueInclude = {
-  loan: {
-    include: {
-      beneficiary: { select: { id: true, name: true, memberCode: true } },
-      master: { select: { id: true, name: true, memberCode: true } },
+/** Waiting claims show only to the Admin, the submitter and the member (D-090). */
+const dueIncludeFor = (user: CurrentUser) =>
+  ({
+    loan: {
+      include: {
+        beneficiary: { select: { id: true, name: true, memberCode: true } },
+        master: { select: { id: true, name: true, memberCode: true } },
+      },
     },
-  },
-  payments: { where: { status: { in: ['PENDING_APPROVAL', 'CONFIRMED'] } }, select: { id: true, status: true } },
-} satisfies Prisma.LoanDueInclude;
+    payments: {
+      where: { AND: [{ status: { in: ['PENDING_APPROVAL', 'CONFIRMED'] as ('PENDING_APPROVAL' | 'CONFIRMED')[] } }, claimVisibility(user, 'loan')] },
+      select: { id: true, status: true },
+    },
+  }) satisfies Prisma.LoanDueInclude;
 
-type DueRow = Prisma.LoanDueGetPayload<{ include: typeof dueInclude }>;
+type DueRow = Prisma.LoanDueGetPayload<{ include: ReturnType<typeof dueIncludeFor> }>;
 
 /** Late penalty for a due (D-067): per account per day, for every day after the due date up to the payment date. */
 export function loanPenalty(dueDate: Date, paymentYmd: string, perAccountPerDay: Prisma.Decimal, accounts: number) {
@@ -171,7 +177,7 @@ export class LoanDuesService {
       this.prisma.loanDue.count({ where }),
       this.prisma.loanDue.findMany({
         where,
-        include: dueInclude,
+        include: dueIncludeFor(user),
         orderBy: [{ dueMonth: 'desc' }, { loan: { loanNumber: 'asc' } }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -181,9 +187,10 @@ export class LoanDuesService {
   }
 
   /** All dues of one loan (oldest first) for the loan screen; the caller's scope has already been checked. */
-  async forLoan(societyId: string, loanId: string): Promise<LoanDueDto[]> {
+  async forLoan(user: CurrentUser, loanId: string): Promise<LoanDueDto[]> {
+    const societyId = user.societyId;
     await this.ensure(loanId);
-    const rows = await this.prisma.loanDue.findMany({ where: { loanId, societyId }, include: dueInclude, orderBy: { dueMonth: 'asc' } });
+    const rows = await this.prisma.loanDue.findMany({ where: { loanId, societyId }, include: dueIncludeFor(user), orderBy: { dueMonth: 'asc' } });
     return this.toDtos(rows, societyId);
   }
 

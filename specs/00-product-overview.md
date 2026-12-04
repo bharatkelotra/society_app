@@ -21,8 +21,8 @@ A centralized Android/iOS app to manage society members, monthly contributions, 
 | Role | Can do |
 |------|--------|
 | **Admin** | Everything: settings, users, members, master assignment, collections, loans (create/approve/disburse), payments, expenses, reports, audit log |
-| **Master Member** | View assigned members and the loans/EMI liabilities assigned to them; view payment status; record payments only if explicitly authorized (per-user flag) |
-| **General Member** | View own profile, collections, loans, EMI schedule, payments, receipts. Nothing about other members unless authorized |
+| **Master Member** | View everything in the society (D-089); submit payment claims for their members and loans they are responsible for; record payments only if explicitly authorized (per-user flag) |
+| **General Member** | View everything in the society, including every member's contributions and loans, all reports and the balance (D-089); submit their own payment claims; cannot change anything |
 
 Authorization is enforced on the backend for every request (see 06).
 

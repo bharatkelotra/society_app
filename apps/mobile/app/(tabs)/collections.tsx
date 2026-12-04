@@ -18,8 +18,9 @@ export default function Collections() {
   const { user } = useAuth();
   const isAdmin = user?.roles.includes('ADMIN') ?? false;
   const isMaster = user?.roles.includes('MASTER_MEMBER') ?? false;
-  const showOverview = isAdmin || isMaster;
+  const showOverview = true; // everyone sees every member's dues (D-089); only paying is limited
   const showMine = !!user?.memberId && !isAdmin;
+  void isMaster;
 
   const currentMonth = `${todayYmd().slice(0, 7)}-01`;
   const [month, setMonth] = useState(currentMonth);
@@ -32,7 +33,7 @@ export default function Collections() {
 
   const open = (c: CollectionDto) => {
     if (c.payment) router.push({ pathname: '/payment/[id]', params: { id: c.payment.id } });
-    else
+    else if (c.canPay)
       router.push({
         pathname: '/collection/pay',
         params: { collectionId: c.id, memberName: c.member.name, month: c.collectionMonth, amount: c.expectedAmount },
@@ -42,7 +43,7 @@ export default function Collections() {
   const rows = (overview.data?.data ?? []).filter((c) => filter === 'ALL' || c.status === filter);
 
   // A master picks several unpaid dues of their members and submits ONE claim for all of them.
-  const selectable = (c: CollectionDto) => c.status === 'PENDING' && !c.payment;
+  const selectable = (c: CollectionDto) => c.status === 'PENDING' && !c.payment && c.canPay;
   // Rows that were just submitted stop being selectable, so they drop out of the selection by themselves.
   const chosen = (overview.data?.data ?? []).filter((c) => selected.has(c.id) && selectable(c));
   const chosenTotal = chosen.reduce((sum, c) => sum + Math.round(Number(c.expectedAmount) * 100), 0) / 100;
@@ -97,7 +98,7 @@ export default function Collections() {
       {showOverview ? (
         <>
           <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: spacing.sm }}>
-            {isAdmin ? 'Collections' : 'My members'}
+            Collections
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md }}>
             <Pressable accessibilityRole="button" onPress={() => { setSelected(new Set()); setMonth(addMonths(month, -1)); }} hitSlop={12}>
@@ -139,9 +140,9 @@ export default function Collections() {
             ))}
           </ScrollView>
 
-          {!isAdmin ? (
+          {!isAdmin && (overview.data?.data ?? []).some((c) => selectable(c)) ? (
             <Text style={{ color: colors.muted, marginBottom: spacing.sm }}>
-              Tick the dues you are paying for and submit them together; the admin approves them.
+              Everyone can see every member's dues. Tick the dues you are paying for and submit them together; the admin approves them.
             </Text>
           ) : null}
           {overview.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
@@ -163,7 +164,7 @@ export default function Collections() {
             ))}
             {!overview.isLoading && rows.length === 0 ? <EmptyState title="Nothing to show for this month" /> : null}
           </Card>
-          {!isAdmin ? (
+          {!isAdmin && (overview.data?.data ?? []).some((c) => selectable(c)) ? (
             <>
               <Button
                 title={chosen.length ? `Submit ${chosen.length} selected · ${formatInr(chosenTotal.toFixed(2))}` : 'Select dues to submit'}

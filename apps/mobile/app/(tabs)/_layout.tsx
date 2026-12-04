@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../components/theme';
+import { useUnreadCount } from '../../services/api/receipts';
 import { useAuth } from '../../store/auth';
 import { TabName, visibleTabs } from '../../utils/tabs';
 
@@ -23,6 +24,7 @@ const ICONS: Record<TabName, { on: keyof typeof Ionicons.glyphMap; off: keyof ty
 export default function TabsLayout() {
   const { user } = useAuth();
   const allowed = visibleTabs(user?.roles ?? []);
+  const unread = useUnreadCount().data?.unread ?? 0;
   return (
     <Tabs
       screenOptions={{
@@ -38,6 +40,7 @@ export default function TabsLayout() {
           options={{
             title: TITLES[name],
             href: allowed.has(name) ? undefined : null,
+            tabBarBadge: name === 'more' && unread > 0 ? unread : undefined,
             tabBarIcon: ({ focused, color, size }) => (
               <Ionicons name={focused ? ICONS[name].on : ICONS[name].off} size={size} color={color as string} />
             ),

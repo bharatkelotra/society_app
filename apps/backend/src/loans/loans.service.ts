@@ -22,12 +22,13 @@ import { addMonths, dayOfMonth, toDate, toYmd, todayIst } from '../common/dates'
 import { AppError } from '../common/errors';
 import { LedgerService } from '../ledger/ledger.service';
 import { installmentsFor, monthlyInterest } from './loan-math';
+import { NotificationsService } from '../notifications/notifications.service';
 import { LoanDuesService } from './loan-dues.service';
 import { LoanSettingsService } from './loan-settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const loanInclude = {
-  beneficiary: { select: { id: true, name: true, memberCode: true } },
+  beneficiary: { select: { id: true, name: true, memberCode: true, masterMemberId: true } },
   master: { select: { id: true, name: true, memberCode: true } },
 } satisfies Prisma.LoanInclude;
 
@@ -53,7 +54,8 @@ function toDto(l: LoanRow): LoanDto {
   return {
     id: l.id,
     loanNumber: l.loanNumber,
-    beneficiary: l.beneficiary,
+    beneficiary: { id: l.beneficiary.id, name: l.beneficiary.name, memberCode: l.beneficiary.memberCode },
+    beneficiaryMasterId: l.beneficiary.masterMemberId,
     responsibleMaster: l.master,
     principalAmount: l.principalAmount.toFixed(2),
     accountCount: l.accountCount,
@@ -90,6 +92,7 @@ export class LoansService {
     private readonly audit: AuditService,
     private readonly settings: LoanSettingsService,
     private readonly dues: LoanDuesService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -105,14 +108,19 @@ export class LoansService {
     return { ...base, OR: ors };
   }
 
-  /** The loans a user may see; reused by loan payments and dues. */
+  /** The loans a user may act on (pay for): Admin all; Master own, responsible for, their members'; member own. */
   scope(user: CurrentUser): Prisma.LoanWhereInput {
     return this.scopeWhere(user);
   }
 
+  /** Every signed-in member may view every loan, due and loan payment (D-089). */
+  viewScope(user: CurrentUser): Prisma.LoanWhereInput {
+    return { societyId: user.societyId };
+  }
+
   async list(user: CurrentUser, query: LoanListQuery): Promise<Paginated<LoanDto>> {
     const where: Prisma.LoanWhereInput = {
-      AND: [this.scopeWhere(user), query.status ? { status: query.status } : {}, query.memberId ? { beneficiaryMemberId: query.memberId } : {}],
+      AND: [this.viewScope(user), query.status ? { status: query.status } : {}, query.memberId ? { beneficiaryMemberId: query.memberId } : {}],
     };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.loan.count({ where }),
@@ -128,7 +136,7 @@ export class LoansService {
   }
 
   async get(user: CurrentUser, id: string): Promise<LoanDetailDto> {
-    const row = await this.prisma.loan.findFirst({ where: { AND: [this.scopeWhere(user), { id }] }, include: loanInclude });
+    const row = await this.prisma.loan.findFirst({ where: { AND: [this.viewScope(user), { id }] }, include: loanInclude });
     if (!row) throw notFound();
     const history = await this.prisma.loanRestructure.findMany({ where: { loanId: id }, orderBy: { createdAt: 'desc' } });
     const restructures: LoanRestructureDto[] = history.map((h) => ({
@@ -301,6 +309,16 @@ export class LoansService {
         { societyId: actor.societyId, actorUserId: actor.id, action, recordType: 'loan', recordId: id, before: toDto(loan), after: toDto(updated), ip: client.ip },
         tx,
       );
+      if (to === 'APPROVED' || to === 'REJECTED') {
+        await this.notifications.toMembers(tx, actor.societyId, [updated.beneficiaryMemberId, updated.beneficiary.masterMemberId, updated.responsibleMasterId], {
+          type: to === 'APPROVED' ? 'LOAN_APPROVED' : 'LOAN_REJECTED',
+          title: to === 'APPROVED' ? 'Loan approved' : 'Loan not approved',
+          message: to === 'APPROVED' ? `Loan ${updated.loanNumber} of ${updated.beneficiary.name} for Rs ${updated.principalAmount.toFixed(2)} is approved.` : `Loan ${updated.loanNumber} of ${updated.beneficiary.name} was not approved.`,
+          relatedType: 'loan',
+          relatedId: id,
+          dedupeKey: `loan-${to.toLowerCase()}:${id}`,
+        });
+      }
       return toDto(updated);
     });
   }
@@ -372,6 +390,14 @@ export class LoansService {
         { societyId: actor.societyId, actorUserId: actor.id, action: 'loan.disburse', recordType: 'loan', recordId: id, before: toDto(loan), after: toDto(updated), ip: client.ip },
         tx,
       );
+      await this.notifications.toMembers(tx, actor.societyId, [updated.beneficiaryMemberId, updated.beneficiary.masterMemberId, updated.responsibleMasterId], {
+        type: 'LOAN_DISBURSED',
+        title: 'Loan paid out',
+        message: `Loan ${updated.loanNumber} of Rs ${updated.principalAmount.toFixed(2)} was paid out to ${updated.beneficiary.name}. First payment is due ${toYmd(updated.firstDueDate!)}.`,
+        relatedType: 'loan',
+        relatedId: id,
+        dedupeKey: `loan-disbursed:${id}:${entry.id}`,
+      });
       return toDto(updated);
     });
   }

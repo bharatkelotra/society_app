@@ -32,9 +32,9 @@ describe('Opening balance (e2e)', () => {
     expect(b.cashBalance).toBe('0.00');
   });
 
-  it('is Admin only', async () => {
+  it('only the Admin changes it; everyone can read it (D-089)', async () => {
     await put({ amount: '1000.00' }, 'general').expect(403);
-    await api().get('/api/v1/society/opening-balance').set(as('general')).expect(403);
+    await api().get('/api/v1/society/opening-balance').set(as('general')).expect(200);
   });
 
   it('sets the first balance without a reason and shows it as cash', async () => {

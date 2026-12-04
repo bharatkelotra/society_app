@@ -153,20 +153,20 @@ describe('Loans (e2e)', () => {
         for (const action of ['reject', 'cancel']) await post(who, `/${loanId}/${action}`, { reason: 'because' }).expect(403);
         await post(who, `/${loanId}/restructure`, { emiAmount: '200', reason: 'because' }).expect(403);
         await api().put(`/api/v1/loans/${loanId}`).set(as(who)).send({ notes: 'x' }).expect(403);
-        await api().get('/api/v1/loans/cash-position').set(as(who)).expect(403);
-        await api().get('/api/v1/settings/loans').set(as(who)).expect(403);
+        await api().get('/api/v1/loans/cash-position').set(as(who)).expect(200); // reading is open (D-089)
+        await api().get('/api/v1/settings/loans').set(as(who)).expect(200);
       }
     });
 
-    it('a member sees only their own loans; a master sees their members\' loans; others get 404', async () => {
-      const mine = await api().get('/api/v1/loans').set(as('anil')).expect(200);
-      expect(mine.body.data.length).toBeGreaterThan(0);
-      for (const l of mine.body.data) expect(l.beneficiary.id).toBe(anil.id);
+    it('every member can see every loan (D-089)', async () => {
+      const mine = await api().get('/api/v1/loans?pageSize=100').set(as('anil')).expect(200);
+      expect(mine.body.data.find((l: { id: string }) => l.id === loanId)).toBeDefined();
       await api().get(`/api/v1/loans/${loanId}`).set(as('anil')).expect(200);
       await api().get(`/api/v1/loans/${loanId}`).set(as('master1')).expect(200);
-      await api().get(`/api/v1/loans/${loanId}`).set(as('stranger')).expect(404);
-      const theirs = await api().get('/api/v1/loans').set(as('stranger')).expect(200);
-      expect(theirs.body.data.find((l: { id: string }) => l.id === loanId)).toBeUndefined();
+      await api().get(`/api/v1/loans/${loanId}`).set(as('stranger')).expect(200);
+      const theirs = await api().get('/api/v1/loans?pageSize=100').set(as('stranger')).expect(200);
+      expect(theirs.body.data.find((l: { id: string }) => l.id === loanId)).toBeDefined();
+      await api().get('/api/v1/loans/00000000-0000-4000-8000-000000000000').set(as('stranger')).expect(404);
     });
 
     it('a master also sees loans they are responsible for, even when the borrower is not their member', async () => {

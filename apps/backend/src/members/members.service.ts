@@ -27,17 +27,10 @@ export class MembersService {
   ) {}
 
   /**
-   * Which members a user may see (specs/04-api-spec.md "Authorization rules"):
-   * Admin = everyone; Master = self + members currently assigned to them; General = self only.
-   * Out-of-scope records are reported as 404 so their existence is not leaked.
+   * Every signed-in member may view every member record (D-089): reading is open, only changes are restricted.
    */
   scopeWhere(user: CurrentUser): Prisma.MemberWhereInput {
-    const base: Prisma.MemberWhereInput = { societyId: user.societyId };
-    if (user.roles.includes('ADMIN')) return base;
-    if (!user.memberId) return { ...base, id: { in: [] } };
-    const ors: Prisma.MemberWhereInput[] = [{ id: user.memberId }];
-    if (user.roles.includes('MASTER_MEMBER')) ors.push({ masterMemberId: user.memberId });
-    return { ...base, OR: ors };
+    return { societyId: user.societyId };
   }
 
   async list(user: CurrentUser, query: MemberListQuery): Promise<Paginated<MemberDto>> {

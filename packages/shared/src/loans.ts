@@ -98,6 +98,8 @@ export interface LoanDto {
   id: string;
   loanNumber: string;
   beneficiary: LoanMemberRef;
+  /** The beneficiary's current master (who may pay for them, with the responsible master). */
+  beneficiaryMasterId: string | null;
   responsibleMaster: LoanMemberRef;
   principalAmount: string;
   /** Member accounts the loan is taken against. */

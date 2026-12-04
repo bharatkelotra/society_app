@@ -18,10 +18,13 @@ import type {
 import { AuditService } from '../audit/audit.service';
 import { CollectionSettingsService } from '../collections/collection-settings.service';
 import { addMonths, dayOfMonth, toDate, toYmd, todayIst } from '../common/dates';
+import { claimVisibility } from '../common/claims';
 import { AppError } from '../common/errors';
 import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ReceiptsService } from '../receipts/receipts.service';
 import { LoanDuesService, loanPenalty } from './loan-dues.service';
 import { LoanSettingsService } from './loan-settings.service';
 import { LoansService } from './loans.service';
@@ -59,6 +62,8 @@ export class LoanPaymentsService {
     private readonly settings: LoanSettingsService,
     private readonly loans: LoansService,
     private readonly dues: LoanDuesService,
+    private readonly receipts: ReceiptsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------------- reads
@@ -97,7 +102,8 @@ export class LoanPaymentsService {
   async list(user: CurrentUser, query: LoanPaymentListQuery): Promise<Paginated<LoanPaymentDto>> {
     const where: Prisma.LoanPaymentWhereInput = {
       societyId: user.societyId,
-      loan: this.loans.scope(user),
+      loan: this.loans.viewScope(user),
+      AND: [claimVisibility(user, 'loan')],
       status: query.status,
       loanId: query.loanId,
       batchId: query.batchId,
@@ -110,7 +116,7 @@ export class LoanPaymentsService {
   }
 
   private async findVisible(user: CurrentUser, id: string): Promise<Row> {
-    const p = await this.prisma.loanPayment.findFirst({ where: { id, societyId: user.societyId, loan: this.loans.scope(user) }, include });
+    const p = await this.prisma.loanPayment.findFirst({ where: { id, societyId: user.societyId, loan: this.loans.viewScope(user), AND: [claimVisibility(user, 'loan')] }, include });
     if (!p) throw notFound();
     return p;
   }
@@ -120,7 +126,7 @@ export class LoanPaymentsService {
   }
 
   async proof(user: CurrentUser, id: string): Promise<{ data: Buffer; mime: string }> {
-    const p = await this.findVisible(user, id);
+    const p = await this.findVisible(user, id); // screenshots are visible to every member (D-089)
     const full = await this.prisma.loanPayment.findUniqueOrThrow({ where: { id: p.id }, select: { proofKey: true } });
     if (!full.proofKey) throw new AppError('not_found', 'No screenshot was attached', HttpStatus.NOT_FOUND);
     return this.uploads.readProof(full.proofKey);
@@ -393,6 +399,9 @@ export class LoanPaymentsService {
         { societyId: actor.societyId, actorUserId: actor.id, action: 'loan_payment.reject', recordType: 'loan_payment', recordId: id, before: { status: p.status }, after: { status: 'REJECTED', reason }, ip: client.ip },
         tx,
       );
+      const rejection = { type: 'LOAN_PAYMENT_REJECTED', title: 'Loan payment not accepted', message: `The loan payment for ${updated.loan.loanNumber} was not accepted: ${reason}`, relatedType: 'loan_payment', relatedId: id, dedupeKey: `loan-payment-rejected:${id}` };
+      await this.notifications.toMembers(tx, actor.societyId, [p.memberId, p.responsibleMasterId], rejection);
+      await this.notifications.toUsers(tx, actor.societyId, [p.submittedBy], rejection);
       return this.toDto(actor, updated);
     });
   }
@@ -504,6 +513,40 @@ export class LoanPaymentsService {
       },
       tx,
     );
+    const member = await tx.member.findUniqueOrThrow({ where: { id: loan.beneficiaryMemberId }, select: { id: true, name: true, memberCode: true, masterMemberId: true } });
+    const receipt = await this.receipts.issue(tx, actor, {
+      kind: 'LOAN_PAYMENT',
+      paymentId: id,
+      member: { id: member.id, name: member.name, memberCode: member.memberCode },
+      title: `Loan ${loan.loanNumber} · ${month}${p.foreclosure ? ' (closed early)' : ''}`,
+      lines: [
+        { label: 'Principal', amount: p.principalAmount.toFixed(2) },
+        { label: 'Interest', amount: p.interestAmount.toFixed(2) },
+        ...(p.penaltyAmount.gt(0) ? [{ label: 'Late penalty', amount: p.penaltyAmount.toFixed(2) }] : []),
+      ],
+      paymentDate: toYmd(p.paymentDate),
+      paymentMode: p.paymentMode,
+      transactionReference: p.transactionReference,
+    });
+    const people = [member.id, member.masterMemberId, loan.responsibleMasterId];
+    await this.notifications.toMembers(tx, actor.societyId, people, {
+      type: 'LOAN_PAYMENT_CONFIRMED',
+      title: 'Loan payment received',
+      message: `${member.name}: Rs ${p.principalAmount.plus(p.interestAmount).plus(p.penaltyAmount).toFixed(2)} received for loan ${loan.loanNumber} (${month}). Receipt ${receipt.receiptNumber}.`,
+      relatedType: 'receipt',
+      relatedId: receipt.id,
+      dedupeKey: `loan-payment-confirmed:${id}`,
+    });
+    if (remaining.isZero()) {
+      await this.notifications.toMembers(tx, actor.societyId, people, {
+        type: 'LOAN_CLOSED',
+        title: 'Loan fully repaid',
+        message: `Loan ${loan.loanNumber} of ${member.name} is fully repaid and closed.`,
+        relatedType: 'loan',
+        relatedId: loan.id,
+        dedupeKey: `loan-closed:${loan.id}:${id}`,
+      });
+    }
     return updated;
   }
 
@@ -690,6 +733,15 @@ export class LoanPaymentsService {
         { societyId: actor.societyId, actorUserId: actor.id, action: 'loan_payment.reverse', recordType: 'loan_payment', recordId: id, before: { status: 'CONFIRMED' }, after: { status: 'REVERSED', reason, reopenedLoan: loan.status === 'CLOSED' }, ip: client.ip },
         tx,
       );
+      const voided = await this.receipts.voidFor(tx, 'LOAN_PAYMENT', id, reason);
+      await this.notifications.toMembers(tx, actor.societyId, [p.memberId, p.responsibleMasterId], {
+        type: 'LOAN_PAYMENT_REVERSED',
+        title: 'Loan payment reversed',
+        message: `A payment on loan ${updated.loan.loanNumber} was reversed${voided ? ` (receipt ${voided.receiptNumber} is void)` : ''}: ${reason}`,
+        relatedType: voided ? 'receipt' : 'loan_payment',
+        relatedId: voided?.id ?? id,
+        dedupeKey: `loan-payment-reversed:${id}`,
+      });
       return this.toDto(actor, updated);
     });
   }

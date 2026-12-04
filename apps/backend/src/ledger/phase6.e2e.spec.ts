@@ -48,12 +48,16 @@ describe('Phase 6: balance, expenses, manual entries, reconciliation, snapshots 
   });
 
   describe('roles', () => {
-    it('only the Admin can use any of it', async () => {
+    it('every member can read everything; only the Admin changes anything (D-089)', async () => {
       for (const path of ['society/balance', 'society/reconciliation', 'ledger', 'expenses', 'expense-categories', 'snapshots']) {
-        await get('member', path).expect(403);
+        await get('member', path).expect(200);
       }
       await post('member', 'ledger/other-income', { amount: '10', date: today, description: 'x1x' }).expect(403);
+      await post('member', 'ledger/other-payment', { amount: '10', date: today, description: 'x1x' }).expect(403);
+      await post('member', 'ledger/adjustments', { amount: '10', direction: 'IN', date: today, description: 'x1x' }).expect(403);
       await post('member', 'expenses', {}).expect(403);
+      await post('member', 'snapshots/generate', { month: '2020-01' }).expect(403);
+      await api().post('/api/v1/expense-categories').set(as('member')).send({ name: 'Nope' }).expect(403);
     });
   });
 

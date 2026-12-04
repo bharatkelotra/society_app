@@ -6,10 +6,12 @@ import { colors, spacing } from '../../components/theme';
 import { Badge, Button, Card, ErrorText, Input, MoneyText, Row } from '../../components/ui';
 import { ApiError } from '../../services/api/client';
 import { useExpense, useReverseExpense } from '../../services/api/ledger';
+import { useAuth } from '../../store/auth';
 import { formatDate } from '../../utils/dates';
 
 export default function ExpenseDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const isAdmin = useAuth().user?.roles.includes('ADMIN') ?? false;
   const query = useExpense(id);
   const reverse = useReverseExpense(id);
   const [asking, setAsking] = useState(false);
@@ -38,7 +40,7 @@ export default function ExpenseDetails() {
           <ProofImage paymentId={e.id} kind="expenses" />
         </Card>
       ) : null}
-      {e.status === 'POSTED' ? (
+      {isAdmin && e.status === 'POSTED' ? (
         asking ? (
           <Card>
             <Input label="Why is it being reversed?" value={reason} onChangeText={setReason} />

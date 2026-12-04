@@ -114,7 +114,7 @@ describe('Collections and payments (e2e)', () => {
       const m = await newMember('Not Admin');
       await withLogin('notadmin', m);
       await api().put('/api/v1/settings/contribution-rate').set(as('notadmin')).send({ amount: '600.00', effectiveFrom: addMonths(thisMonth, 3) }).expect(403);
-      await api().get('/api/v1/settings/collections').set(as('notadmin')).expect(403);
+      await api().get('/api/v1/settings/collections').set(as('notadmin')).expect(200); // reading is open to every member (D-089)
     });
 
     it('lists a member\'s own dues for the most recent months, starting at their joining month', async () => {
@@ -384,13 +384,15 @@ describe('Collections and payments (e2e)', () => {
 
       it('leaves payments that were already reviewed on their own untouched', async () => {
         const { members, batchId, payments } = await newBatch(['Partial A', 'Partial B', 'Partial C']);
-        await act('admin', payments[1].id, 'reject', { reason: 'Amount not received' }).expect(200);
+        // The batch response is not ordered like the members, so take the rejected payment's own member.
+        const rejected = (await act('admin', payments[1].id, 'reject', { reason: 'Amount not received' }).expect(200)).body as { member: { id: string } };
         const before = await ledger.cashBalance(ctx.societyId);
 
         const res = await approveBatch('admin', batchId).expect(200);
         expect(res.body).toMatchObject({ count: 2, totalAmount: '1000.00' });
         expect((await ledger.cashBalance(ctx.societyId)).minus(before).toFixed(2)).toBe('1000.00');
-        expect((await dueOf('admin', members[1].id)).status).toBe('PENDING'); // the rejected one stays unpaid
+        expect((await dueOf('admin', rejected.member.id)).status).toBe('PENDING'); // the rejected one stays unpaid
+        void members;
         const detail = await api().get(`/api/v1/payments/${payments[1].id}`).set(as('admin')).expect(200);
         expect(detail.body.status).toBe('REJECTED');
       });
@@ -452,7 +454,7 @@ describe('Collections and payments (e2e)', () => {
       expect(traversal.body.error.code).toBe('invalid_proof');
     });
 
-    it('screenshots are visible to the owner, the admin and the master, but not to other members', async () => {
+    it('screenshots are visible to every member (D-089)', async () => {
       const master = await newMember('Proof Master', { isMaster: true });
       const owner = await newMember('Proof Owner', { masterMemberId: master.id });
       const stranger = await newMember('Proof Stranger');
@@ -466,14 +468,17 @@ describe('Collections and payments (e2e)', () => {
         expect(res.headers['content-type']).toBe('image/png');
         expect(res.body.length ?? Buffer.byteLength(res.text ?? '')).toBeGreaterThan(0);
       }
+      // While the claim waits only its owner, their master and the Admin see it; once confirmed, everyone can see the screenshot.
       await api().get(`/api/v1/payments/${claim.body.id}/proof`).set(as('ps')).expect(404);
-      await api().get(`/api/v1/payments/${claim.body.id}`).set(as('ps')).expect(404);
+      await act('admin', claim.body.id, 'approve').expect(200);
+      await api().get(`/api/v1/payments/${claim.body.id}/proof`).set(as('ps')).expect(200);
+      await api().get(`/api/v1/payments/${claim.body.id}`).set(as('ps')).expect(200);
       await api().get(`/api/v1/payments/${claim.body.id}/proof`).expect(401);
     });
   });
 
   describe('visibility of dues and payments', () => {
-    it('members see only their own dues and payments; the admin sees the approval queue', async () => {
+    it('every member sees all dues and payments (D-089); the admin sees the approval queue', async () => {
       const a = await newMember('Vis A');
       const b = await newMember('Vis B');
       await withLogin('va', a);
@@ -481,13 +486,25 @@ describe('Collections and payments (e2e)', () => {
       const claim = await submit('va', { collectionId: (await dueOf('va', a.id)).id, paymentMode: 'CASH', paymentDate: today }).expect(201);
 
       const month = await api().get(`/api/v1/collections?month=${thisMonth}&pageSize=200`).set(as('vb')).expect(200);
-      expect(month.body.data.every((r: { member: { id: string } }) => r.member.id === b.id)).toBe(true);
-      await api().get(`/api/v1/members/${a.id}/collections`).set(as('vb')).expect(404);
+      expect(month.body.data.some((r: { member: { id: string } }) => r.member.id === a.id)).toBe(true);
+      await api().get(`/api/v1/members/${a.id}/collections`).set(as('vb')).expect(200);
 
-      const mine = await api().get('/api/v1/payments').set(as('vb')).expect(200);
-      expect(mine.body.data.find((p: { id: string }) => p.id === claim.body.id)).toBeUndefined();
+      // A claim that still waits is hidden from other members (D-090) but not from its owner or the Admin.
+      const others = await api().get('/api/v1/payments?pageSize=100').set(as('vb')).expect(200);
+      expect(others.body.data.find((p: { id: string }) => p.id === claim.body.id)).toBeUndefined();
+      await api().get(`/api/v1/payments/${claim.body.id}`).set(as('vb')).expect(404);
+      const aRow = (await api().get(`/api/v1/collections?month=${thisMonth}&memberId=${a.id}`).set(as('vb')).expect(200)).body.data[0];
+      expect(aRow.payment).toBeNull();
+      for (const who of ['va', 'admin']) {
+        const mine = await api().get('/api/v1/payments?pageSize=100').set(as(who)).expect(200);
+        expect(mine.body.data.find((p: { id: string }) => p.id === claim.body.id)).toBeDefined();
+        expect((await api().get(`/api/v1/collections?month=${thisMonth}&memberId=${a.id}`).set(as(who)).expect(200)).body.data[0].payment).not.toBeNull();
+      }
       const queue = await api().get('/api/v1/payments?status=PENDING_APPROVAL&pageSize=100').set(as('admin')).expect(200);
       expect(queue.body.data.find((p: { id: string }) => p.id === claim.body.id)).toBeDefined();
+      // Once the Admin confirms it, everyone sees it.
+      await act('admin', claim.body.id, 'approve').expect(200);
+      expect((await api().get(`/api/v1/payments/${claim.body.id}`).set(as('vb')).expect(200)).body.status).toBe('CONFIRMED');
     });
   });
 

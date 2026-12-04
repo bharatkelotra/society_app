@@ -211,32 +211,31 @@ describe('Members and masters (e2e)', () => {
       tokens.assigned = await login(assigned.mobileNumber);
     });
 
-    it('a master sees themselves and their assigned members only', async () => {
-      const list = await api().get('/api/v1/members').set(as('master')).expect(200);
-      const ids = list.body.data.map((m: { id: string }) => m.id).sort();
-      expect(ids).toEqual([master.id, assigned.id].sort());
+    it('a master sees every member (reading is open, D-089)', async () => {
+      const list = await api().get('/api/v1/members?pageSize=100').set(as('master')).expect(200);
+      const ids = list.body.data.map((m: { id: string }) => m.id);
+      expect(ids).toEqual(expect.arrayContaining([master.id, assigned.id, outsider.id]));
       await api().get(`/api/v1/members/${assigned.id}`).set(as('master')).expect(200);
-      await api().get(`/api/v1/members/${outsider.id}`).set(as('master')).expect(404);
+      await api().get(`/api/v1/members/${outsider.id}`).set(as('master')).expect(200);
     });
 
-    it('a general member sees only themselves (others are 404, not 403)', async () => {
-      const list = await api().get('/api/v1/members').set(as('assigned')).expect(200);
-      expect(list.body.data.map((m: { id: string }) => m.id)).toEqual([assigned.id]);
-      await api().get(`/api/v1/members/${assigned.id}`).set(as('assigned')).expect(200);
-      await api().get(`/api/v1/members/${master.id}`).set(as('assigned')).expect(404);
+    it('a general member sees every member too; unknown members are still 404', async () => {
+      const list = await api().get('/api/v1/members?pageSize=100').set(as('assigned')).expect(200);
+      expect(list.body.data.map((m: { id: string }) => m.id)).toEqual(expect.arrayContaining([assigned.id, master.id, outsider.id]));
+      await api().get(`/api/v1/members/${master.id}`).set(as('assigned')).expect(200);
+      await api().get('/api/v1/members/00000000-0000-4000-8000-000000000000').set(as('assigned')).expect(404);
     });
 
-    it('only admins can write; masters can list masters but only see themselves', async () => {
+    it('only admins can write; everyone can list masters', async () => {
       const body = { name: 'Nope Person', mobileNumber: mobile(), joiningDate: '2026-01-01' };
       await api().post('/api/v1/members').set(as('master')).send(body).expect(403);
       await api().post('/api/v1/members').set(as('assigned')).send(body).expect(403);
       await api().put(`/api/v1/members/${assigned.id}`).set(as('master')).send({ name: 'Hacked' }).expect(403);
       await api().put(`/api/v1/members/${assigned.id}/master`).set(as('master')).send({ masterMemberId: null, effectiveFrom: '2026-06-01' }).expect(403);
       await api().post(`/api/v1/members/${assigned.id}/deactivate`).set(as('master')).expect(403);
-      await api().get('/api/v1/masters').set(as('assigned')).expect(403);
+      await api().get('/api/v1/masters').set(as('assigned')).expect(200);
       const masters = (await api().get('/api/v1/masters').set(as('master')).expect(200)).body;
-      expect(masters).toHaveLength(1);
-      expect(masters[0].master.id).toBe(master.id);
+      expect(masters.some((m: { master: { id: string } }) => m.master.id === master.id)).toBe(true);
       await api().get('/api/v1/users').set(as('master')).expect(403);
     });
   });

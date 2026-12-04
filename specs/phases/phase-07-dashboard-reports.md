@@ -1,5 +1,7 @@
 # Phase 7 – Dashboard and Reports
 
+> **Status: built, awaiting confirmation of D-086..D-088 (2026-12-03).** Dashboards (Admin/Master/Member), six reports, member history, mobile screens. Exports (CSV/PDF/async) are not wanted (D-087). The text below is the original plan.
+
 **Goal:** Role-appropriate dashboards and the full report set, viewable in-app and exportable.
 
 ## Scope

@@ -5,11 +5,13 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } 
 import { colors, spacing } from '../components/theme';
 import { Badge, Button, Card, Chip, EmptyState, ErrorText, MoneyText } from '../components/ui';
 import { useExpenses } from '../services/api/ledger';
+import { useAuth } from '../store/auth';
 import { formatDate } from '../utils/dates';
 
 /** Admin: expenses, newest first. */
 export default function Expenses() {
   const router = useRouter();
+  const isAdmin = useAuth().user?.roles.includes('ADMIN') ?? false;
   const [status, setStatus] = useState<ExpenseStatus | undefined>('POSTED');
   const query = useExpenses(status);
   return (
@@ -19,8 +21,12 @@ export default function Expenses() {
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
       <Stack.Screen options={{ title: 'Expenses' }} />
-      <Button title="Add an expense" onPress={() => router.push('/expense/new')} />
-      <Text style={{ height: spacing.sm }} />
+      {isAdmin ? (
+        <>
+          <Button title="Add an expense" onPress={() => router.push('/expense/new')} />
+          <Text style={{ height: spacing.sm }} />
+        </>
+      ) : null}
       <Button title="Categories" variant="secondary" onPress={() => router.push('/expense-categories')} />
       <View style={{ flexDirection: 'row', marginVertical: spacing.md }}>
         <Chip label="Active" selected={status === 'POSTED'} onPress={() => setStatus('POSTED')} />
@@ -29,7 +35,7 @@ export default function Expenses() {
       </View>
       {query.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       {query.isError ? <ErrorText>{(query.error as Error).message}</ErrorText> : null}
-      {query.data?.data.length === 0 ? <EmptyState title="No expenses" hint="Add the society's first expense with the button above." /> : null}
+      {query.data?.data.length === 0 ? <EmptyState title="No expenses" hint={isAdmin ? "Add the society's first expense with the button above." : undefined} /> : null}
       {query.data?.data.map((e) => (
         <Pressable key={e.id} onPress={() => router.push({ pathname: '/expense/[id]', params: { id: e.id } })}>
           <Card>

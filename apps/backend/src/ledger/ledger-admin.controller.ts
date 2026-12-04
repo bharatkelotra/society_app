@@ -33,11 +33,10 @@ import { SnapshotsService } from './snapshots.service';
 const client = (req: Request) => ({ ip: req.ip });
 const id = () => Param('id', ParseUUIDPipe);
 
-/** Phase 6: society balance, expenses, manual ledger entries, transaction history, reconciliation, snapshots. Admin only. */
+/** Phase 6: society balance, expenses, manual ledger entries, transaction history, reconciliation, snapshots. Every member may read; only the Admin changes (D-089). */
 @ApiTags('ledger')
 @ApiBearerAuth()
 @Controller()
-@Roles('ADMIN')
 export class LedgerAdminController {
   constructor(
     private readonly balance: BalanceService,
@@ -63,24 +62,28 @@ export class LedgerAdminController {
   }
 
   @Post('ledger/other-income')
+  @Roles('ADMIN')
   @Idempotent()
   otherIncome(@CurrentUserDecorator() user: CurrentUser, @Body(new ZodValidationPipe(otherEntrySchema)) body: OtherEntryInput, @Req() req: Request) {
     return this.entries.otherIncome(user, body, client(req));
   }
 
   @Post('ledger/other-payment')
+  @Roles('ADMIN')
   @Idempotent()
   otherPayment(@CurrentUserDecorator() user: CurrentUser, @Body(new ZodValidationPipe(otherEntrySchema)) body: OtherEntryInput, @Req() req: Request) {
     return this.entries.otherPayment(user, body, client(req));
   }
 
   @Post('ledger/adjustments')
+  @Roles('ADMIN')
   @Idempotent()
   adjustment(@CurrentUserDecorator() user: CurrentUser, @Body(new ZodValidationPipe(adjustmentSchema)) body: AdjustmentInput, @Req() req: Request) {
     return this.entries.adjustment(user, body, client(req));
   }
 
   @Post('ledger/:id/reverse')
+  @Roles('ADMIN')
   @HttpCode(200)
   @Idempotent()
   reverseEntry(@CurrentUserDecorator() user: CurrentUser, @id() entryId: string, @Body(new ZodValidationPipe(reverseEntrySchema)) body: ReverseEntryInput, @Req() req: Request) {
@@ -94,11 +97,13 @@ export class LedgerAdminController {
   }
 
   @Post('expense-categories')
+  @Roles('ADMIN')
   createCategory(@CurrentUserDecorator() user: CurrentUser, @Body(new ZodValidationPipe(createExpenseCategorySchema)) body: CreateExpenseCategoryInput, @Req() req: Request) {
     return this.expenses.createCategory(user, body, client(req));
   }
 
   @Patch('expense-categories/:id')
+  @Roles('ADMIN')
   updateCategory(@CurrentUserDecorator() user: CurrentUser, @id() categoryId: string, @Body(new ZodValidationPipe(updateExpenseCategorySchema)) body: UpdateExpenseCategoryInput, @Req() req: Request) {
     return this.expenses.updateCategory(user, categoryId, body, client(req));
   }
@@ -109,6 +114,7 @@ export class LedgerAdminController {
   }
 
   @Post('expenses')
+  @Roles('ADMIN')
   @Idempotent()
   createExpense(@CurrentUserDecorator() user: CurrentUser, @Body(new ZodValidationPipe(createExpenseSchema)) body: CreateExpenseInput, @Req() req: Request) {
     return this.expenses.create(user, body, client(req));
@@ -126,6 +132,7 @@ export class LedgerAdminController {
   }
 
   @Post('expenses/:id/reverse')
+  @Roles('ADMIN')
   @HttpCode(200)
   @Idempotent()
   reverseExpense(@CurrentUserDecorator() user: CurrentUser, @id() expenseId: string, @Body(new ZodValidationPipe(reverseEntrySchema)) body: ReverseEntryInput, @Req() req: Request) {
@@ -139,6 +146,7 @@ export class LedgerAdminController {
   }
 
   @Post('snapshots/generate')
+  @Roles('ADMIN')
   @HttpCode(201)
   @Idempotent()
   generateSnapshot(@CurrentUserDecorator() user: CurrentUser, @Body(new ZodValidationPipe(generateSnapshotSchema)) body: GenerateSnapshotInput, @Req() req: Request) {

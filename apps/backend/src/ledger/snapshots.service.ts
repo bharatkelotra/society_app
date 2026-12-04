@@ -5,7 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { addMonths, currentMonthIst, toDate, toYmd } from '../common/dates';
 import { AppError } from '../common/errors';
 import { PrismaService } from '../prisma/prisma.service';
-import { ledgerSums, net, principalOutstanding, total } from './balance.service';
+import { periodSummary } from './balance.service';
 
 type Row = Prisma.MonthlySnapshotGetPayload<object>;
 type Client = { ip?: string | null };
@@ -64,23 +64,9 @@ export class SnapshotsService {
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`snapshot:${actor.societyId}`}))`;
-        const before = await ledgerSums(tx, actor.societyId, { transactionDate: { lt: toDate(start) } });
-        const during = await ledgerSums(tx, actor.societyId, { transactionDate: { gte: toDate(start), lte: toDate(end) } });
-        const upToEnd = await ledgerSums(tx, actor.societyId, { transactionDate: { lte: toDate(end) } });
-
-        const opening = net(before, () => true);
-        const t = (type: string) => total(during, (r) => r.type === type);
-        const emiPrincipal = total(during, (r) => r.type === 'EMI_RECEIPT', 'principal');
-        const emiInterest = t('EMI_RECEIPT').minus(emiPrincipal);
-        const adjustments = net(during, (r) => r.type === 'ADJUSTMENT');
-        const reversals = net(during, (r) => r.type === 'REVERSAL');
-        const closing = opening
-          .plus(t('COLLECTION')).plus(t('PENALTY')).plus(emiPrincipal).plus(emiInterest).plus(t('OTHER_INCOME'))
-          .minus(t('LOAN_DISBURSEMENT')).minus(t('EXPENSE')).minus(t('OTHER_PAYMENT'))
-          .plus(t('OPENING_BALANCE')).plus(adjustments).plus(reversals);
-        const ledgerCash = net(upToEnd, () => true);
-        if (!closing.equals(ledgerCash)) {
-          throw new AppError('snapshot_mismatch', `Closing cash ${closing.toFixed(2)} does not match the ledger ${ledgerCash.toFixed(2)}; nothing was saved`, HttpStatus.INTERNAL_SERVER_ERROR);
+        const p = await periodSummary(tx, actor.societyId, start, end);
+        if (!p.closing.equals(p.ledgerCashAtEnd)) {
+          throw new AppError('snapshot_mismatch', `Closing cash ${p.closing.toFixed(2)} does not match the ledger ${p.ledgerCashAtEnd.toFixed(2)}; nothing was saved`, HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
         const last = await tx.monthlySnapshot.findFirst({ where: { societyId: actor.societyId, snapshotMonth: toDate(start) }, orderBy: { version: 'desc' } });
@@ -91,20 +77,20 @@ export class SnapshotsService {
             version: (last?.version ?? 0) + 1,
             periodStart: toDate(start),
             periodEnd: toDate(end),
-            openingCash: opening,
-            collectionsReceived: t('COLLECTION'),
-            penaltiesReceived: t('PENALTY'),
-            emiPrincipalReceived: emiPrincipal,
-            emiInterestReceived: emiInterest,
-            otherIncome: t('OTHER_INCOME'),
-            loansDisbursed: t('LOAN_DISBURSEMENT'),
-            expensesPaid: t('EXPENSE'),
-            otherPayments: t('OTHER_PAYMENT'),
-            openingBalanceEntries: t('OPENING_BALANCE'),
-            adjustmentsNet: adjustments,
-            reversalsNet: reversals,
-            closingCash: closing,
-            outstandingPrincipal: principalOutstanding(upToEnd),
+            openingCash: p.opening,
+            collectionsReceived: p.collections,
+            penaltiesReceived: p.penalties,
+            emiPrincipalReceived: p.emiPrincipal,
+            emiInterestReceived: p.emiInterest,
+            otherIncome: p.otherIncome,
+            loansDisbursed: p.loansDisbursed,
+            expensesPaid: p.expenses,
+            otherPayments: p.otherPayments,
+            openingBalanceEntries: p.openingBalanceEntries,
+            adjustmentsNet: p.adjustments,
+            reversalsNet: p.reversals,
+            closingCash: p.closing,
+            outstandingPrincipal: p.principalOwedAtEnd,
             generatedBy: actor.id,
           },
         });

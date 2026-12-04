@@ -98,13 +98,14 @@ describe('Loan dues and payments (e2e)', () => {
       expect(await duesOf(loan.id)).toEqual([]);
     });
 
-    it('are visible to the borrower and responsible master only', async () => {
+    it('are visible to every member (D-089)', async () => {
       const loan = await runningLoan(anil);
       await get('anil', `loans/${loan.id}/dues`).expect(200);
       await get('master1', `loans/${loan.id}/dues`).expect(200);
-      await get('stranger', `loans/${loan.id}/dues`).expect(404);
-      const mine = (await get('stranger', 'loan-dues').expect(200)).body;
-      expect(mine.data).toEqual([]);
+      await get('stranger', `loans/${loan.id}/dues`).expect(200);
+      const all = (await get('stranger', 'loan-dues?pageSize=200').expect(200)).body;
+      expect(all.data.some((d: { loanId: string }) => d.loanId === loan.id)).toBe(true);
+      await get('stranger', `loans/${randomUUID()}/dues`).expect(404);
       const overdue = (await get('admin', 'loan-dues?overdue=true').expect(200)).body;
       expect(overdue.data.length).toBeGreaterThan(0);
       expect(overdue.data.every((d: { overdue: boolean }) => d.overdue)).toBe(true);
@@ -142,6 +143,20 @@ describe('Loan dues and payments (e2e)', () => {
     it('must go oldest month first', async () => {
       const res = await pay('admin', { dueId: dues[1].id }).expect(422);
       expect(res.body.error.code).toBe('earlier_due_unpaid');
+    });
+
+    it('a waiting claim is hidden from other members, visible to its owner and the Admin (D-090)', async () => {
+      const loan = await runningLoan(bhavna, {}, 1);
+      const due = (await duesOf(loan.id))[0];
+      const claim = (await pay('master1', { dueId: due.id }).expect(201)).body;
+      expect((await get('stranger', `loan-payments?loanId=${loan.id}`).expect(200)).body.data).toEqual([]);
+      await get('stranger', `loan-payments/${claim.id}`).expect(404);
+      expect((await get('stranger', `loans/${loan.id}/dues`).expect(200)).body[0].payment).toBeNull();
+      for (const who of ['master1', 'admin']) {
+        expect((await get(who, `loan-payments/${claim.id}`).expect(200)).body.status).toBe('PENDING_APPROVAL');
+        expect((await get(who, `loans/${loan.id}/dues`).expect(200)).body[0].payment).toMatchObject({ status: 'PENDING_APPROVAL' });
+      }
+      await post('master1', `loan-payments/${claim.id}/cancel`).expect(200);
     });
 
     it('a member claim waits for approval and posts nothing', async () => {

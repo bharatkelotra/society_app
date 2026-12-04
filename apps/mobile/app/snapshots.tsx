@@ -6,11 +6,13 @@ import { Badge, Button, Card, EmptyState, ErrorText, Input, MoneyText, Row } fro
 import { ApiError } from '../services/api/client';
 import { useGenerateSnapshot, useSnapshots } from '../services/api/ledger';
 import { addMonths, formatMonth } from '../utils/collections';
+import { useAuth } from '../store/auth';
 import { newIdempotencyKey } from '../utils/id';
 import { todayYmd } from '../utils/dates';
 
 /** Admin: month-end positions. Each is saved once and never changes; running a month again adds a new version. */
 export default function Snapshots() {
+  const isAdmin = useAuth().user?.roles.includes('ADMIN') ?? false;
   const query = useSnapshots();
   const generate = useGenerateSnapshot();
   const lastMonth = addMonths(`${todayYmd().slice(0, 7)}-01`, -1).slice(0, 7);
@@ -34,12 +36,14 @@ export default function Snapshots() {
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
       <Stack.Screen options={{ title: 'Month-end snapshots' }} />
+      {isAdmin ? (
       <Card>
         <Input label="Month (YYYY-MM)" autoCapitalize="none" value={month} onChangeText={(v) => { setMonth(v); keyRef.current = newIdempotencyKey(); }} />
         <ErrorText>{error}</ErrorText>
         <Button title="Generate snapshot" loading={generate.isPending} disabled={!/^\d{4}-\d{2}$/.test(month)} onPress={() => void run()} />
         <Text style={{ color: colors.muted, marginTop: spacing.sm }}>Only a finished month can be saved. A saved snapshot never changes.</Text>
       </Card>
+      ) : null}
       {query.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
       {query.data?.length === 0 ? <EmptyState title="No snapshots yet" /> : null}
       {query.data?.map((s) => (

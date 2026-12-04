@@ -6,6 +6,7 @@ import { colors, spacing } from '../components/theme';
 import { Badge, Button, Card, Chip, EmptyState, ErrorText, Input, MoneyText } from '../components/ui';
 import { ApiError } from '../services/api/client';
 import { useLedger, useReverseEntry } from '../services/api/ledger';
+import { useAuth } from '../store/auth';
 import { formatDate } from '../utils/dates';
 
 const TYPE_LABEL: Record<LedgerTypeName, string> = {
@@ -33,6 +34,7 @@ const FILTERS: { label: string; type?: LedgerTypeName; direction?: 'IN' | 'OUT' 
 /** Admin: every ledger entry, newest first. Manual entries (other income/payment/adjustment) can be added and reversed here. */
 export default function Ledger() {
   const router = useRouter();
+  const isAdmin = useAuth().user?.roles.includes('ADMIN') ?? false;
   const [f, setF] = useState(0);
   const query = useLedger({ type: FILTERS[f].type, direction: FILTERS[f].direction });
   const reverse = useReverseEntry();
@@ -59,7 +61,7 @@ export default function Ledger() {
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
     >
       <Stack.Screen options={{ title: 'All transactions' }} />
-      <Button title="Add other income, payment or adjustment" variant="secondary" onPress={() => router.push('/ledger-entry/new')} />
+      {isAdmin ? <Button title="Add other income, payment or adjustment" variant="secondary" onPress={() => router.push('/ledger-entry/new')} /> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: spacing.md }}>
         {FILTERS.map((x, i) => (
           <Chip key={x.label} label={x.label} selected={f === i} onPress={() => setF(i)} />
@@ -83,7 +85,7 @@ export default function Ledger() {
               {e.status === 'REVERSED' ? <Badge label="REVERSED" tone="muted" /> : null}
             </View>
           </View>
-          {MANUAL.includes(e.type) && e.status === 'POSTED' ? (
+          {isAdmin && MANUAL.includes(e.type) && e.status === 'POSTED' ? (
             open === e.id ? (
               <View style={{ marginTop: spacing.sm }}>
                 <Input label="Why reverse it?" value={reason} onChangeText={setReason} />
